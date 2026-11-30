@@ -100,7 +100,7 @@ export function datiDaSincronizzare(base: Istantanea, s: StatoOffline) {
     documento_origine_id: d.origineId ?? null, errore: d.errore ?? null, idempotency_key: d.idempotencyKey, created_at: isoPulito(d.createdAt),
     nuovo: !prima.d.has(d.id),
     righe: d.righe.map((x) => ({ descrizione: x.descrizione, quantita: x.quantita, prezzo_unitario_cents: x.prezzoUnitarioCents, importo_cents: Math.round(x.prezzoUnitarioCents * x.quantita), reparto_rt: x.repartoRt })),
-    pagamenti: d.pagamenti.map((p) => ({ tipo: p.tipo, tipo_rt: PAGAMENTO_RT[p.tipo], importo_cents: p.importoCents, descrizione: p.descrizione ?? null })),
+    pagamenti: d.pagamenti.map((p) => ({ tipo: p.tipo, tipo_rt: PAGAMENTO_RT[p.tipo], importo_cents: p.importoCents, descrizione: p.descrizione ?? null, pos_id: p.posId ?? null, mancia_cents: p.manciaCents ?? 0 })),
   }));
   const movimenti = s.movimenti.map((m) => ({ id: m.id, tipo: m.tipo, importo_cents: m.importoCents, causale: m.causale ?? null, operatore_id: op(m.operatore), created_at: isoPulito(m.createdAt) }));
   const chiusure = s.chiusure.filter((c) => c.ok).map((c) => ({ totali: c.totali, z: c.z ?? null, quando: isoPulito(c.quando) }));

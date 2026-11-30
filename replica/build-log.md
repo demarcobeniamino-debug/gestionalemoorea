@@ -136,3 +136,4 @@ Screenshot in `replica/clone-screens/`.
 - v0.8.5: "invii rifiutati" dell'Epson trattato come contatore storico: avviso rosso solo se cresce.
 - v0.8.6: comande non uscite: riprova ogni 10 s per 10 minuti, banner rosso "Cucina non risponde" per tutti, Riprova / Stampa su altra stampante (rimanda_lavoro).
 - v0.8.7: le impostazioni del locale (POS, promozioni, menu fissi, metodi) non si salvavano: mancava la regola di modifica su locali. Ora il salvataggio avvisa se non va.
+- v0.8.8: mance con carta (No/5/10/15%/importo; sul POS conto+mancia, scontrino solo conto), report "Carte per POS" e "Mance" per cameriere; nel Conto si tocca un piatto per toglierlo/offrirlo, storno parziale (storna_parte).

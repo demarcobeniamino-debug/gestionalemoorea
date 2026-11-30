@@ -143,7 +143,7 @@ export class SupabaseDataLayer implements DataLayer {
     origineId: d.documento_origine_id ?? undefined,
     righe: (d.righe_documento ?? []).map((x: Riga) => ({ descrizione: x.descrizione, quantita: Number(x.quantita), prezzoUnitarioCents: x.prezzo_unitario_cents, repartoRt: x.reparto_rt })),
     scontoCents: d.sconto_cents, totaleCents: d.totale_cents,
-    pagamenti: (d.pagamenti ?? []).map((p: Riga) => ({ tipo: p.tipo, importoCents: p.importo_cents, descrizione: p.descrizione ?? undefined })),
+    pagamenti: (d.pagamenti ?? []).map((p: Riga) => ({ tipo: p.tipo, importoCents: p.importo_cents, descrizione: p.descrizione ?? undefined, posId: p.pos_id ?? undefined, manciaCents: p.mancia_cents || undefined })),
     quota: d.quota_di ? { indice: d.quota_indice, di: d.quota_di } : undefined,
     rtZNumero: d.rt_z_numero ?? undefined, rtDocNumero: d.rt_doc_numero ?? undefined, errore: d.errore ?? undefined,
     rtData: d.rt_emesso_at ? new Date(d.rt_emesso_at).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' }) : undefined,
@@ -568,9 +568,19 @@ export class SupabaseDataLayer implements DataLayer {
     return ((data ?? []) as Riga[]).map(this.mappaLavoro);
   }
 
-  async storna(rigaId: string, motivo: string, key: string, operatore?: Operatore) {
+  async storna(rigaId: string, motivo: string, key: string, operatore?: Operatore, quantita?: number) {
     const r = this._righe.find((x) => x.id === rigaId);
     if (!r) throw new ErroreDominio('Riga inesistente');
+    if (quantita && quantita < r.quantita && !this._righe.some((x) => x.parentId === rigaId)) {
+      const pp = preparaStorno(this._setup, this.comandaAperta(r.comandaId), { ...r, quantita }, motivo, new Date().toISOString());
+      const { error } = await this.sb.rpc('storna_parte', {
+        p_riga: rigaId, p_quantita: quantita, p_motivo: motivo, p_operatore: operatore?.id ?? null, p_key: key,
+        p_stampante: pp?.stampanteId ?? null, p_payload: pp ? { ticket: pp.ticket } : null,
+      });
+      if (error) errore(error);
+      await this.caricaServizio();
+      return;
+    }
     const prep = preparaStorno(this._setup, this.comandaAperta(r.comandaId), r, motivo, new Date().toISOString());
     const { error } = await this.sb.rpc('storna_riga', {
       p_riga: rigaId, p_motivo: motivo, p_operatore: operatore?.id ?? null, p_key: key,

@@ -22,6 +22,10 @@ const ICONA: Partial<Record<TipoPagamento, ReactElement>> = {
 };
 const tasti = ['7', '8', '9', '+50', '4', '5', '6', '+20', '1', '2', '3', '=', '0', '00', ',', 'del'];
 const cents = (s: string) => (s ? Math.round(parseFloat(s.replace(',', '.')) * 100) : 0);
+type Mancia = { k: 'no' } | { k: 'pct'; v: number } | { k: 'euro'; c: number };
+const PERCENTUALI = [5, 10, 15];
+/** Mancia sull'importo pagato con carta: le percentuali arrotondate ai 10 centesimi. */
+const manciaDi = (m: Mancia, base: number) => (m.k === 'pct' ? Math.round((base * m.v) / 100 / 10) * 10 : m.k === 'euro' ? m.c : 0);
 const nomePag = (p: Pagamento) => (p.descrizione?.startsWith('caparra:') ? 'Caparra' : p.descrizione || { contanti: 'Contanti', carta: 'Carta', buono_pasto: 'Buono pasto', bonifico: 'Bonifico', prepagata: 'Prepagata', sospeso: 'Sospeso', camera: 'Camera' }[p.tipo]);
 
 export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, inStampa, bloccato, onIncassa }: {
@@ -50,6 +54,8 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
   const [attesaPos, setAttesaPos] = useState<{ nome: string; importo: number } | null>(null);
   const [dubbioPos, setDubbioPos] = useState<{ nome: string; importo: number; risolvi: (ok: boolean) => void } | null>(null);
   const posComandabile = !!pos?.collegato && (inTauri() || modalita === 'demo');
+  const [mancia, setMancia] = useState<Mancia>({ k: 'no' });
+  const [manciaLibera, setManciaLibera] = useState(false);
 
   /** Con il POS collegato: manda l'importo e aspetta l'esito. true = pagato. */
   const chiediPos = async (importo: number): Promise<boolean> => {
@@ -69,7 +75,7 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
   };
 
   // Nuova quota o conto: si riparte puliti.
-  useEffect(() => { setParziali([]); setDigitato(''); setInParti(false); }, [daIncassare]);
+  useEffect(() => { setParziali([]); setDigitato(''); setInParti(false); setMancia({ k: 'no' }); }, [daIncassare]);
 
   const residuo = Math.max(0, daIncassare - parziali.reduce((s, p) => s + p.importoCents, 0));
   const contanti = scelta.k === 'metodo' && scelta.m.tipo === 'contanti';
@@ -91,6 +97,10 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
     const m = scelta.m;
     if (m.tipo === 'buono_pasto' && buoni.length && !emittente) return 'Scegli l’emittente del buono pasto';
     const descrizione = m.tipo === 'buono_pasto' ? emittente || undefined : m.id === 'carta' && pos ? `Carta ${pos.nome}` : ['contanti', 'carta', 'buono_pasto'].includes(m.id) ? undefined : m.nome;
+    if (m.id === 'carta') {
+      const mc = manciaDi(mancia, importo);
+      return { tipo: m.tipo, importoCents: importo, descrizione, ...(pos ? { posId: pos.id } : {}), ...(mc > 0 ? { manciaCents: mc } : {}) };
+    }
     return { tipo: m.tipo, importoCents: importo, descrizione };
   };
 
@@ -100,8 +110,8 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
     const p = pagamento(quota);
     if (typeof p === 'string') return toast({ testo: p, tipo: 'errore' });
     if (quota <= 0) return toast({ testo: 'Scrivi l’importo di questa parte', tipo: 'errore' });
-    if (!(await chiediPos(quota))) return;
-    setParziali((x) => [...x, p]); setDigitato('');
+    if (!(await chiediPos(quota + (p.manciaCents ?? 0)))) return;
+    setParziali((x) => [...x, p]); setDigitato(''); setMancia({ k: 'no' });
   };
 
   const incassa = async () => {
@@ -110,9 +120,9 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
     if (typeof finale === 'string') return toast({ testo: finale, tipo: 'errore' });
     const codice = lotteria.trim().toUpperCase();
     if (codice && !codiceLotteriaValido(codice)) return toast({ testo: 'Il codice lotteria ha 8 lettere o cifre', tipo: 'errore' });
-    if (finale && !(await chiediPos(finale.importoCents))) return;
+    if (finale && !(await chiediPos(finale.importoCents + (finale.manciaCents ?? 0)))) return;
     const ok = await onIncassa([...parziali, ...(finale ? [finale] : [])], codice && elettronico ? codice : undefined);
-    if (ok) { setParziali([]); setDigitato(''); setLotteria(''); setInParti(false); }
+    if (ok) { setParziali([]); setDigitato(''); setLotteria(''); setInParti(false); setMancia({ k: 'no' }); }
   };
 
   const tasto = (t: string) => {
@@ -155,7 +165,7 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
           {parziali.map((p, i) => (
             <li key={i} className="flex items-center gap-2 px-1 text-sm">
               <span className="flex-1 font-semibold">{nomePag(p)}</span>
-              <span className="tabular-nums">{euro(p.importoCents)}</span>
+              <span className="tabular-nums">{euro(p.importoCents)}{p.manciaCents ? <span className="text-text-muted"> + mancia {euro(p.manciaCents)}</span> : null}</span>
               <button type="button" aria-label={`Togli ${nomePag(p)}`} onClick={() => setParziali((x) => x.filter((_, j) => j !== i))}
                 className="premibile grid h-8 w-8 place-items-center rounded-md text-text-muted"><X size={16} weight="bold" aria-hidden /></button>
             </li>
@@ -192,6 +202,36 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
           {pos?.nota && <p className="mt-1.5 text-xs text-text-muted">{pos.nome}: {pos.nota}</p>}
         </div>
       )}
+      {scelta.k === 'metodo' && scelta.m.id === 'carta' && (() => {
+        const base = inParti ? quota : residuo;
+        const mc = manciaDi(mancia, base);
+        const chip = (on: boolean) => `premibile h-10 min-w-[3.5rem] rounded-pill px-3 text-sm font-semibold ${on ? 'bg-accent text-on-accent' : 'border border-border bg-bg'}`;
+        return (
+          <div>
+            <div role="radiogroup" aria-label="Mancia" className="flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-sm font-semibold text-text-muted">Mancia</span>
+              <button type="button" role="radio" aria-checked={mancia.k === 'no'} className={chip(mancia.k === 'no')} onClick={() => { setMancia({ k: 'no' }); setManciaLibera(false); }}>No</button>
+              {PERCENTUALI.map((v) => (
+                <button key={v} type="button" role="radio" aria-checked={mancia.k === 'pct' && mancia.v === v} className={chip(mancia.k === 'pct' && mancia.v === v)}
+                  onClick={() => { setMancia({ k: 'pct', v }); setManciaLibera(false); }}>{v}%</button>
+              ))}
+              <button type="button" role="radio" aria-checked={mancia.k === 'euro'} className={chip(mancia.k === 'euro')}
+                onClick={() => { setManciaLibera(true); if (mancia.k !== 'euro') setMancia({ k: 'euro', c: 0 }); }}>{mancia.k === 'euro' && mancia.c ? euro(mancia.c) : 'Importo'}</button>
+            </div>
+            {manciaLibera && mancia.k === 'euro' && (
+              <input autoFocus inputMode="decimal" aria-label="Mancia in euro" placeholder="Mancia in € (es. 5 o 2,50)"
+                defaultValue={mancia.c ? (mancia.c / 100).toFixed(2).replace('.', ',') : ''}
+                onChange={(e) => setMancia({ k: 'euro', c: Math.max(0, cents(e.target.value)) })}
+                className="mt-2 h-11 w-full rounded-md border border-border-input bg-bg px-3 text-base tabular-nums text-text outline-none placeholder:text-text-muted focus:border-focus" />
+            )}
+            {mc > 0 ? (
+              <p className="mt-1.5 text-sm"><span className="text-text-muted">Sul POS </span><strong className="tabular-nums">{euro(base + mc)}</strong><span className="text-text-muted"> · conto {euro(base)} + mancia {euro(mc)}. Lo scontrino resta di {euro(base)}.</span></p>
+            ) : pos && !posComandabile ? (
+              <p className="mt-1.5 text-xs text-text-muted">Se il cliente sceglie la mancia sul POS {pos.nome}, tocca “Importo” e scrivi la mancia che leggi sulla ricevuta.</p>
+            ) : null}
+          </div>
+        );
+      })()}
       {scelta.k === 'metodo' && scelta.m.tipo === 'buono_pasto' && buoni.length > 0 && (
         <div role="radiogroup" aria-label="Emittente del buono" className="flex flex-wrap gap-2">
           {buoni.map((b) => (
@@ -240,7 +280,7 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
           <Bank size={20} weight="bold" className="flex-none" aria-hidden />
           {scelta.m.tipo === 'buono_pasto' ? 'Ritira i buoni, poi stampa lo scontrino.'
             : scelta.m.id === 'carta' && pos && posComandabile ? `L’importo va da solo sul POS ${pos.nome}: il cliente paga, e appena il POS approva esce lo scontrino.`
-            : `Incassa con ${scelta.m.id === 'carta' && pos ? `il POS ${pos.nome}` : scelta.m.nome}, poi stampa lo scontrino: risulterà pagato con pagamento elettronico.`}
+            : `Incassa con ${scelta.m.id === 'carta' && pos ? `il POS ${pos.nome}` : scelta.m.nome}${scelta.m.id === 'carta' && manciaDi(mancia, residuo) ? ` (${euro(residuo + manciaDi(mancia, residuo))} con la mancia)` : ''}, poi stampa lo scontrino: risulterà pagato con pagamento elettronico.`}
         </p>
       )}
       {(scelta.k === 'sospeso' || scelta.k === 'camera') && !inParti && (

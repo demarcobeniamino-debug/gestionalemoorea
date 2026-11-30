@@ -419,3 +419,44 @@ describe('POS Protocollo 17', () => {
     expect(leggiEsitoPos(ko)).toMatchObject({ ok: false, motivo: 'CARTA RIFIUTATA', tipoCarta: 'bancomat' });
   });
 });
+
+describe('Mance e POS', () => {
+  it('la mancia passa sul POS ma non nello scontrino; il report la conta per POS e per cameriere', async () => {
+    const { db, coda } = nuovo();
+    const c = await db.apriTavolo('t2', 2, OP);
+    await db.aggiungiRiga(c.id, { articoloId: db.setup().articoli[0].id });
+    await db.invia(c.id, 'k1');
+    await coda.elabora();
+    const totale = calcolaConto(db.righe(c.id), 2, db.setup().locale.copertoCents).totaleCents;
+    const doc = await db.incassa(c.id, { pagamenti: [{ tipo: 'carta', importoCents: totale, posId: 'flatpay', manciaCents: 300 }] }, 'k2', OP);
+    expect(doc.totaleCents).toBe(totale);
+    const job = db.lavori().find((j) => j.documentoId === doc.id)!;
+    expect(job.xml).not.toContain('3.00');
+    await coda.elabora();
+    const r = riepilogo(await db.datiPeriodo(1), db.setup());
+    expect(r.incassoCents).toBe(totale);                              // la mancia non è incasso
+    expect(r.perPos).toEqual([{ posId: 'flatpay', transazioni: 1, incassoCents: totale, manciaCents: 300 }]);
+    expect(r.mance.totaleCents).toBe(300);
+    expect(r.mance.perOperatore[0].manciaCents).toBe(300);
+  });
+});
+
+describe('Storno parziale', () => {
+  it('3 cozze, ne tolgo 1: restano 2 e la cucina riceve lo storno di 1', async () => {
+    const { db, coda } = nuovo();
+    const c = await db.apriTavolo('t2', 2, OP);
+    const a = db.setup().articoli[0].id;
+    for (let i = 0; i < 3; i++) await db.aggiungiRiga(c.id, { articoloId: a });
+    await db.invia(c.id, 'k1', OP);
+    await coda.elabora();
+    const r = db.righe(c.id).find((x) => x.articoloId === a)!;
+    expect(r.quantita).toBe(3);
+    await db.storna(r.id, 'Errore del cameriere', 's1', OP, 1);
+    const vive = db.righe(c.id).filter((x) => x.articoloId === a && x.stato !== 'stornata');
+    const tolte = db.righe(c.id).filter((x) => x.articoloId === a && x.stato === 'stornata');
+    expect(vive.map((x) => x.quantita)).toEqual([2]);
+    expect(tolte.map((x) => x.quantita)).toEqual([1]);
+    const t = db.lavori().find((j) => j.idempotencyKey === 's1')!;
+    expect(anteprima(t.ticket!, 42).map((x) => x.testo).join('\n')).toMatch(/1\b/);
+  });
+});

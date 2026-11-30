@@ -55,6 +55,7 @@ export function Cassa() {
   useEffect(() => { void carica(); }, [carica, versione]);
 
   const r = useMemo(() => (dati ? riepilogo(dati, setup) : null), [dati, setup]);
+  const nomePos = (id: string) => (id.startsWith('metodo:') ? id.slice(7) : setup.impostazioni?.pos?.find((p) => p.id === id)?.nome ?? (id ? id : 'Carta (POS non indicato)'));
 
   const responsabile = puoGestire(operatore?.ruolo);
   if (!responsabile && operatore?.ruolo !== 'cassiere') {
@@ -146,6 +147,32 @@ export function Cassa() {
               </Pannello>
               <Pannello titolo="Per cameriere">
                 {r.perOperatore.length === 0 ? <Niente /> : <Barre righe={r.perOperatore.map((s) => ({ nome: s.nome, valore: s.incassoCents, nota: `${s.conti} ${s.conti === 1 ? 'conto' : 'conti'}` }))} />}
+              </Pannello>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Pannello titolo="Carte per POS">
+                {r.perPos.length === 0 ? <Niente /> : (
+                  <table className="w-full text-sm">
+                    <thead><tr className="text-left text-text-muted"><th className="pb-2 font-semibold">POS</th><th className="pb-2 text-right font-semibold">Pagamenti</th><th className="pb-2 text-right font-semibold">Conti</th><th className="pb-2 text-right font-semibold">Mance</th><th className="pb-2 text-right font-semibold">Sul POS</th></tr></thead>
+                    <tbody className="divide-y divide-border">
+                      {r.perPos.map((x) => (
+                        <tr key={x.posId}>
+                          <td className="py-2 font-semibold">{nomePos(x.posId)}</td>
+                          <td className="py-2 text-right tabular-nums">{x.transazioni}</td>
+                          <td className="py-2 text-right tabular-nums">{euro(x.incassoCents)}</td>
+                          <td className="py-2 text-right tabular-nums">{x.manciaCents ? euro(x.manciaCents) : '–'}</td>
+                          <td className="py-2 text-right font-semibold tabular-nums">{euro(x.incassoCents + x.manciaCents)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                <p className="mt-3 text-xs text-text-muted">“Sul POS” è quello che devi ritrovare nella chiusura di ogni POS. Le mance non sono nello scontrino né nell’incasso.</p>
+              </Pannello>
+              <Pannello titolo={`Mance con carta${r.mance.totaleCents ? ` · ${euro(r.mance.totaleCents)}` : ''}`}>
+                {r.mance.perOperatore.length === 0 ? <Niente /> : <Barre righe={r.mance.perOperatore.map((x) => ({ nome: x.nome, valore: x.manciaCents }))} />}
+                <p className="mt-3 text-xs text-text-muted">{r.mance.transazioni} {r.mance.transazioni === 1 ? 'pagamento' : 'pagamenti'} con mancia. Divise per chi ha aperto il conto: da girare al personale (le mance ai dipendenti hanno la tassazione agevolata, chiedi al consulente del lavoro).</p>
               </Pannello>
             </div>
 

@@ -74,7 +74,8 @@ export interface DataLayer {
   cambiaQuantita(rigaId: string, quantita: number): Promise<void>;
   impostaAllergeni(comandaId: string, a: { allergene: Allergene; posto?: number }[]): Promise<void>;
   invia(comandaId: string, idempotencyKey: string, operatore?: Operatore, portata?: number): Promise<PrintJob[]>;
-  storna(rigaId: string, motivo: string, idempotencyKey: string, operatore?: Operatore): Promise<void>;
+  /** `quantita` minore della riga: se ne toglie solo una parte (3 cozze, ne tolgo 1). */
+  storna(rigaId: string, motivo: string, idempotencyKey: string, operatore?: Operatore, quantita?: number): Promise<void>;
   /** Offerto dalla casa: il piatto resta (cucina e bar non ricevono niente), sul conto vale 0. */
   offri(rigaId: string, omaggio: boolean, operatore?: Operatore): Promise<void>;
   segnaPronte(rigaIds: string[]): Promise<void>;
@@ -296,11 +297,20 @@ export class FakeDataLayer implements DataLayer {
     this.emit();
   }
 
-  async storna(rigaId: string, motivo: string, key: string) {
+  async storna(rigaId: string, motivo: string, key: string, _operatore?: Operatore, quantita?: number) {
     this.idem(key, () => {
       const r = this._righe.get(rigaId);
       if (!r) throw new ErroreDominio('Riga inesistente');
       const c = this.comandaAperta(r.comandaId);
+      const haFigli = this.righe(c.id).some((f) => f.parentId === r.id);
+      if (quantita && quantita < r.quantita && !haFigli && r.stato !== 'stornata') {
+        const parte: RigaComanda = { ...r, id: uid(), quantita, stato: 'stornata', motivoStorno: motivo };
+        const prep = preparaStorno(this.s, c, { ...r, quantita }, motivo, this.now().toISOString());
+        r.quantita -= quantita;
+        this._righe.set(parte.id, parte);
+        if (prep) this.nuovoLavoro({ tipo: 'comanda', stampanteId: prep.stampanteId, idempotencyKey: key, comandaId: c.id, ticket: prep.ticket });
+        return true;
+      }
       const prep = preparaStorno(this.s, c, r, motivo, this.now().toISOString());
       r.stato = 'stornata'; r.motivoStorno = motivo;
       if (prep) this.nuovoLavoro({ tipo: 'comanda', stampanteId: prep.stampanteId, idempotencyKey: key, comandaId: c.id, ticket: prep.ticket });

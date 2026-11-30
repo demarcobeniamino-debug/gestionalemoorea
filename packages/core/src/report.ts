@@ -4,6 +4,8 @@ import type { Comanda, Documento, RigaComanda, TipoPagamento } from './types';
 import type { Setup } from './seed';
 import { importoRiga } from './conto';
 
+const PAGAMENTO_ELETTRONICO = new Set<TipoPagamento>(['carta']);
+
 export interface DatiPeriodo { comande: Comanda[]; righe: RigaComanda[]; documenti: Documento[] }
 
 export interface Riepilogo {
@@ -32,6 +34,10 @@ export interface Riepilogo {
   proforma: { conti: number; coperti: number; valoreCents: number; elenco: { comandaId: string; motivo: string; nome?: string; totaleCents: number; quando: string }[] };
   /** Conti eliminati (aperti per errore, prove…). */
   eliminati: number;
+  /** Incassato con carta per POS (UniCredit, FlatPay…) e mance passate su ciascuno. posId vuoto = carta senza POS indicato. */
+  perPos: { posId: string; transazioni: number; incassoCents: number; manciaCents: number }[];
+  /** Mance con carta: totale e per cameriere (chi ha aperto il conto). Non sono incasso: vanno al personale. */
+  mance: { totaleCents: number; transazioni: number; perOperatore: { nome: string; manciaCents: number }[] };
 }
 
 export const giornoDiServizio = (iso: string) => {
@@ -111,6 +117,25 @@ export function riepilogo(d: DatiPeriodo, s: Setup): Riepilogo {
     perGiorno.set(giornoDiServizio(c.chiusaAt ?? c.apertaAt), g);
   }
 
+  const pos = new Map<string, Riepilogo['perPos'][number]>();
+  const manceOp = new Map<string, number>();
+  let manceTot = 0, manceN = 0;
+  for (const doc of validi) for (const p of doc.pagamenti) {
+    if (PAGAMENTO_ELETTRONICO.has(p.tipo) || p.posId) {
+      // Senza POS indicato: Satispay & co. per nome, la carta generica a parte.
+      const k = p.posId ?? (p.descrizione && !p.descrizione.startsWith('Carta') && !p.descrizione.startsWith('caparra:') ? `metodo:${p.descrizione}` : '');
+      const g = pos.get(k) ?? { posId: k, transazioni: 0, incassoCents: 0, manciaCents: 0 };
+      g.transazioni++; g.incassoCents += p.importoCents; g.manciaCents += p.manciaCents ?? 0;
+      pos.set(k, g);
+    }
+    if (p.manciaCents) {
+      manceTot += p.manciaCents; manceN++;
+      const op = comanda.get(doc.comandaId)?.operatore || 'n.d.';
+      manceOp.set(op, (manceOp.get(op) ?? 0) + p.manciaCents);
+    }
+  }
+  for (const x of resi) for (const p of x.pagamenti) if (p.posId && pos.has(p.posId)) pos.get(p.posId)!.incassoCents -= p.importoCents;
+
   const aperte = d.comande.filter((c) => c.stato === 'aperta' || c.stato === 'preconto');
   return {
     incassoCents: incasso,
@@ -126,6 +151,8 @@ export function riepilogo(d: DatiPeriodo, s: Setup): Riepilogo {
     aCopertoCents: coperti ? Math.round(incasso / coperti) : 0,
     perSala: gruppo((doc) => sala(comanda.get(doc.comandaId))),
     perOperatore: gruppo((doc) => comanda.get(doc.comandaId)?.operatore || 'n.d.'),
+    perPos: [...pos.values()].sort((a, b) => b.incassoCents - a.incassoCents),
+    mance: { totaleCents: manceTot, transazioni: manceN, perOperatore: [...manceOp.entries()].map(([nome, manciaCents]) => ({ nome, manciaCents })).sort((a, b) => b.manciaCents - a.manciaCents) },
     piatti: [...piatti.values()].sort((a, b) => b.quantita - a.quantita || b.importoCents - a.importoCents),
     perCategoria: [...categorie.values()].sort((a, b) => b.importoCents - a.importoCents),
     perOra: [...perOra.entries()].map(([ora, incassoCents]) => ({ ora, incassoCents })).sort((a, b) => ((a.ora + 19) % 24) - ((b.ora + 19) % 24)),
@@ -153,6 +180,7 @@ export const totaliChiusura = (r: Riepilogo) => ({
   annullati: r.annullati, resi_cents: r.resiCents, conti: r.conti, coperti: r.coperti,
   proforma_conti: r.proforma.conti, proforma_cents: r.proforma.valoreCents, conti_eliminati: r.eliminati,
   per_sala: r.perSala, per_operatore: r.perOperatore,
+  per_pos: r.perPos, mance_cents: r.mance.totaleCents, mance_per_operatore: r.mance.perOperatore,
 });
 
 /** Menu engineering semplice: quanto vende e quanto rende ogni piatto rispetto alla media della categoria. */

@@ -479,13 +479,17 @@ function FoglioAllergeni({ aperto, valore, onChiudi, onSalva }: {
 const MOTIVI_STORNO = ['Errore del cameriere', 'Il cliente ha cambiato idea', 'Piatto non riuscito', 'Piatto finito'];
 
 /** Riga già inviata: offrirla (resta, vale 0, nessun ticket) oppure toglierla (storno al suo reparto). */
-function FoglioRigaInviata({ riga, onChiudi, conferma }: { riga: RigaComanda | null; onChiudi: () => void; conferma: (testo: string, ok: () => void, azione?: string) => void }) {
+export function FoglioRigaInviata({ riga, onChiudi, conferma }: { riga: RigaComanda | null; onChiudi: () => void; conferma: (testo: string, ok: () => void, azione?: string) => void }) {
   const { db, operatore } = useApp();
   const { esegui } = useAzione();
   const setup = useDati((d) => d.setup());
   const [pin, setPin] = useState('');
   const [chiediPin, setChiediPin] = useState(false);
   const [errore, setErrore] = useState<string | null>(null);
+  const [quanti, setQuanti] = useState(1);
+  useEffect(() => { setQuanti(1); }, [riga?.id]);
+  const tot = riga ? Math.round(riga.quantita) : 1;
+  const intera = !riga || tot <= 1 || riga.quantita !== tot;
   const reparto = setup.centri.find((c) => c.id === riga?.centroProduzioneId)?.nome;
   const chiudi = () => { setPin(''); setChiediPin(false); setErrore(null); onChiudi(); };
 
@@ -515,13 +519,23 @@ function FoglioRigaInviata({ riga, onChiudi, conferma }: { riga: RigaComanda | n
       </section>
       <section>
         <h3 className="mb-1 text-base font-bold">Togliere dal conto?</h3>
+        {!intera && (
+          <div className="mb-3 flex items-center gap-3">
+            <span className="text-sm font-semibold">Quanti?</span>
+            <button type="button" aria-label="Uno in meno" disabled={quanti <= 1} onClick={() => setQuanti((q) => q - 1)} className="premibile grid h-11 w-11 place-items-center rounded-md bg-surface-2 text-xl font-bold disabled:opacity-40">−</button>
+            <output aria-live="polite" className="w-10 text-center text-xl font-bold tabular-nums">{quanti}</output>
+            <button type="button" aria-label="Uno in più" disabled={quanti >= tot} onClick={() => setQuanti((q) => q + 1)} className="premibile grid h-11 w-11 place-items-center rounded-md bg-surface-2 text-xl font-bold disabled:opacity-40">+</button>
+            <button type="button" onClick={() => setQuanti(tot)} className={`premibile h-11 rounded-pill px-4 text-sm font-semibold ${quanti === tot ? 'bg-accent text-on-accent' : 'border border-border'}`}>Tutti ({tot})</button>
+          </div>
+        )}
         <p className="mb-3 text-sm text-text-muted">{reparto ? `${reparto} riceve un ticket di storno.` : 'Nessun reparto da avvisare.'} Perché?</p>
         <div className="grid grid-cols-2 gap-2">
           {MOTIVI_STORNO.map((m) => (
             <Pulsante key={m} className="h-auto min-h-touch-comodo whitespace-normal py-2" onClick={() => {
-              const r = riga!; chiudi();
-              conferma(`“${r.descrizione}” viene tolto dal conto${reparto ? ` e ${reparto.toLowerCase()} riceve lo storno` : ''}. Motivo: ${m.toLowerCase()}.`,
-                () => void esegui(() => db.storna(r.id, m, nuovaChiave(), operatore ?? undefined), 'Storno inviato'), 'Storna');
+              const r = riga!; const n = intera ? undefined : quanti; chiudi();
+              const cosa = n && n < tot ? `${n} × “${r.descrizione}” (su ${tot})` : `“${r.descrizione}”`;
+              conferma(`${cosa} viene tolto dal conto${reparto ? ` e ${reparto.toLowerCase()} riceve lo storno` : ''}. Motivo: ${m.toLowerCase()}.`,
+                () => void esegui(() => db.storna(r.id, m, nuovaChiave(), operatore ?? undefined, n && n < tot ? n : undefined), 'Storno inviato'), 'Storna');
             }}>{m}</Pulsante>
           ))}
         </div>

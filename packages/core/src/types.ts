@@ -109,6 +109,10 @@ export interface Pagamento {
   tipo: TipoPagamento; importoCents: Cents;
   /** Nome del metodo (Satispay, emittente del buono), camera o cliente del sospeso, oppure "caparra:<id>". */
   descrizione?: string;
+  /** Carta: su quale POS è passata (id in Impostazioni → POS). */
+  posId?: string;
+  /** Mancia lasciata con la carta: passa sul POS insieme al conto ma NON va nello scontrino. */
+  manciaCents?: Cents;
 }
 
 export type StatoDocumento = 'bozza' | 'in_emissione' | 'emesso' | 'errore' | 'da_verificare' | 'annullato';

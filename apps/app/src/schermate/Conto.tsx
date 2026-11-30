@@ -3,10 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bank, CheckCircle, CreditCard, HandHeart, Money, Percent, Ticket, Trash, Warning } from '@phosphor-icons/react';
 import { EliminaConto, Proforma } from './ChiudiSenzaIncasso';
 import { PannelloPagamento } from './Pagamento';
-import { nomeConto, calcolaConto, dividiAllaRomana, euro, importoRiga, nomeCliente, type Cliente, type Documento, type Pagamento, type TipoPagamento } from '@gr/core';
+import { type RigaComanda, nomeConto, calcolaConto, dividiAllaRomana, euro, importoRiga, nomeCliente, type Cliente, type Documento, type Pagamento, type TipoPagamento } from '@gr/core';
 import { nuovaChiave, useApp, useAzione, useDati } from '../dati/contesto';
 import { Testata } from '../ui/Testata';
-import { Foglio, Icona, Pulsante, Spinner } from '../ui/primitivi';
+import { Foglio, Icona, Pulsante, Spinner, useConferma } from '../ui/primitivi';
+import { FoglioRigaInviata } from './Comanda';
 import { CampoEuro } from '../ui/campi';
 
 const NOME_METODO: Partial<Record<TipoPagamento, string>> = { contanti: 'Contanti', carta: 'Carta', buono_pasto: 'Buono' };
@@ -31,6 +32,8 @@ export function Conto() {
 
   const conto = useMemo(() => calcolaConto(righe, comanda?.coperti ?? 0, setup.locale.copertoCents), [righe, comanda, setup]);
   const emessi = documenti.filter((d) => d.stato === 'emesso');
+  const [rigaScelta, setRigaScelta] = useState<RigaComanda | null>(null);
+  const confermaRiga = useConferma();
   const inCorso = documenti.find((d) => d.stato === 'in_emissione');
   const daVerificare = documenti.find((d) => d.stato === 'da_verificare');
   const ultimoErrore = [...documenti].reverse().find((d) => d.stato === 'errore');
@@ -115,8 +118,14 @@ export function Conto() {
           <div className="flex flex-1 flex-col rounded-lg bg-surface p-4 md:p-5">
             <h2 className="mb-2 text-sm font-semibold text-text-muted">Riepilogo</h2>
             <div className="flex flex-col gap-1.5">
+              {!emessi.length && <p className="-mt-1 mb-1 text-xs text-text-muted">Tocca un piatto per toglierlo dal conto o offrirlo.</p>}
               {righe.filter((r) => r.stato !== 'stornata').map((r) => (
-                <div key={r.id} className="flex justify-between gap-3 text-[15px] tabular-nums"><span>{r.quantita} × {r.descrizione}</span><span>{euro(importoRiga(r), false)}</span></div>
+                <button key={r.id} type="button" disabled={!!emessi.length} onClick={() => setRigaScelta(r)}
+                  aria-label={`${r.quantita} ${r.descrizione}, ${euro(importoRiga(r))}. Tocca per togliere o offrire`}
+                  className="premibile -mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-1 text-left text-[15px] tabular-nums enabled:hover:bg-bg disabled:cursor-default">
+                  <span>{r.quantita} × {r.descrizione}{r.omaggio ? <span className="ml-1 text-xs font-semibold text-success">offerto</span> : null}</span>
+                  <span className="flex items-center gap-2">{euro(importoRiga(r), false)}{!emessi.length && <Trash size={16} weight="bold" aria-hidden className="text-text-muted" />}</span>
+                </button>
               ))}
               {conto.copertoCents > 0 && <div className="flex justify-between text-[15px] tabular-nums text-text-muted"><span>{comanda.coperti} × Coperto</span><span>{euro(conto.copertoCents, false)}</span></div>}
             </div>
@@ -177,6 +186,8 @@ export function Conto() {
       </Foglio>
       <FoglioSconto aperto={scontoAperto} totaleCents={conto.totaleCents} onChiudi={() => setScontoAperto(false)}
         onApplica={(sc) => { setSconto(sc); setScontoAperto(false); }} />
+      <FoglioRigaInviata riga={rigaScelta} onChiudi={() => setRigaScelta(null)} conferma={confermaRiga.chiedi} />
+      {confermaRiga.ui}
     </div>
   );
 }
