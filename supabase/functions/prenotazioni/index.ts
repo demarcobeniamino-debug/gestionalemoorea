@@ -2,7 +2,8 @@
 // Chiamata dalla cassa/palmari ogni minuto con l'utente collegato (JWT): le regole di accesso del
 // database restano quelle del locale. Fa due cose:
 //   1. legge da Table Flow le prenotazioni cambiate dopo l'ultimo cursore e le importa;
-//   2. invia a Table Flow gli stati decisi in cassa (seduto, comanda presa, completata, no-show).
+//   2. invia a Table Flow gli stati decisi in cassa (seduto, comanda presa, completata, no-show)
+//      e crea i walk-in aperti in cassa (POST /api/public/gestionale/walkin).
 // Segreti: GESTIONALE_SYNC_SECRET (lo stesso impostato su Lovable), TABLE_FLOW_URL (facoltativo).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -59,7 +60,32 @@ Deno.serve(async (req) => {
   // ---- 2. cassa → Table Flow
   const { data: uscite, error: eUsc } = await sb.rpc('prendi_uscite', { p_locale: locale.id, p_max: 50 });
   if (eUsc) esito.errori.push(`coda: ${eUsc.message}`);
-  for (const u of (uscite ?? []) as { id: string; ext_id: string; azione: string }[]) {
+  for (const u of (uscite ?? []) as { id: string; ext_id: string | null; azione: string; prenotazione_id: string }[]) {
+    // Walk-in aperto in cassa: si crea su Table Flow (seduto) e si salva il suo id.
+    if (u.azione === 'crea') {
+      try {
+        const { data: p } = await sb.from('prenotazioni').select('id, nome_ospite, coperti, inizio_at, tavoli_ext, stato').eq('id', u.prenotazione_id).maybeSingle();
+        if (!p) { await sb.from('prenotazioni_uscita').update({ inviata_at: new Date().toISOString(), errore: 'prenotazione sparita' }).eq('id', u.id); continue; }
+        const r = await fetch(`${BASE}/api/public/gestionale/walkin`, {
+          method: 'POST',
+          headers: { ...auth, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id_cassa: p.id, nome: p.nome_ospite, coperti: p.coperti, inizio: p.inizio_at, tavoli: p.tavoli_ext }),
+          signal: AbortSignal.timeout(15000),
+        });
+        const d = r.ok ? ((await r.json().catch(() => null)) as { id?: string } | null) : null;
+        if (d?.id) {
+          const { error } = await sb.rpc('walkin_creato', { p_uscita: u.id, p_ext: d.id });
+          if (error) throw new Error(error.message);
+          esito.inviate += 1;
+        } else {
+          // 404: su Table Flow l'indirizzo per i walk-in non c'è ancora (va aggiunto da Lovable).
+          await sb.from('prenotazioni_uscita').update({ errore: r.status === 404 ? 'Table Flow non ha ancora /gestionale/walkin' : `HTTP ${r.status}` }).eq('id', u.id);
+        }
+      } catch (e) {
+        await sb.from('prenotazioni_uscita').update({ errore: (e as Error).message }).eq('id', u.id);
+      }
+      continue;
+    }
     try {
       const r = await fetch(`${BASE}/api/public/gestionale/stato`, {
         method: 'POST',
@@ -72,10 +98,10 @@ Deno.serve(async (req) => {
         await sb.from('prenotazioni_uscita').update({ inviata_at: new Date().toISOString(), errore: r.ok ? null : 'non trovata su Table Flow' }).eq('id', u.id);
         esito.inviate += 1;
       } else {
-        await sb.from('prenotazioni_uscita').update({ errore: `HTTP ${r.status}`, presa_at: null }).eq('id', u.id);
+        await sb.from('prenotazioni_uscita').update({ errore: `HTTP ${r.status}` }).eq('id', u.id);
       }
     } catch (e) {
-      await sb.from('prenotazioni_uscita').update({ errore: (e as Error).message, presa_at: null }).eq('id', u.id);
+      await sb.from('prenotazioni_uscita').update({ errore: (e as Error).message }).eq('id', u.id);
     }
   }
 

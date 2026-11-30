@@ -1,3 +1,4 @@
+import { Prenotazioni } from './schermate/Prenotazioni';
 import React, { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
@@ -58,6 +59,7 @@ function App() {
         <Route path="/conto/:id" element={<Protetta><Conto /></Protetta>} />
         <Route path="/cucina" element={<Cucina />} />
         <Route path="/cassa" element={<Protetta><Cassa /></Protetta>} />
+        <Route path="/prenotazioni" element={<Protetta><Prenotazioni /></Protetta>} />
         <Route path="/design" element={<Design />} />
         <Route path="/gestione" element={<Protetta><GestioneLayout /></Protetta>}>
           <Route index element={<Navigate to="articoli" replace />} />

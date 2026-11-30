@@ -64,6 +64,8 @@ export interface DataLayer {
   apriTavolo(tavoloId: string, coperti: number, operatore: Operatore, prenotazioneId?: string): Promise<Comanda>;
   /** Prenotazioni della giornata di servizio (da Table Flow). */
   prenotazioni(): Prenotazione[];
+  /** Prenotazioni di un periodo qualsiasi (planning): dal compreso, al escluso. */
+  prenotazioniPeriodo(dal: string, al: string): Promise<Prenotazione[]>;
   segnaNonPresentato(prenotazioneId: string): Promise<void>;
   /** Legge subito le prenotazioni nuove da Table Flow (dove c'è il collegamento). */
   sincronizzaPrenotazioni?(): Promise<{ importate: number; inviate: number; errori: string[] }>;
@@ -226,6 +228,7 @@ export class FakeDataLayer implements DataLayer {
   }
 
   prenotazioni() { return [...this._prenotazioni.values()].sort((a, b) => a.inizio.localeCompare(b.inizio)); }
+  async prenotazioniPeriodo(dal: string, al: string) { return this.prenotazioni().filter((p) => p.inizio >= dal && p.inizio < al && p.stato !== 'cancellata'); }
   /** Demo e test: prenotazioni come se fossero arrivate da Table Flow. */
   impostaPrenotazioni(p: Prenotazione[]) { this._prenotazioni = new Map(p.map((x) => [x.id, x])); this.emit(); }
   async segnaNonPresentato(id: string) {

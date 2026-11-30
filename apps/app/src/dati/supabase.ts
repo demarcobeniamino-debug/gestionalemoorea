@@ -189,12 +189,20 @@ export class SupabaseDataLayer implements DataLayer {
       .gte('inizio_at', new Date(Date.now() - 8 * 3600_000).toISOString())
       .lt('inizio_at', new Date(Date.now() + 18 * 3600_000).toISOString())
       .neq('stato', 'cancellata').order('inizio_at');
-    this._prenotazioni = ((pren ?? []) as Riga[]).map((p): Prenotazione => ({
-      id: p.id, nome: p.nome_ospite, telefono: p.telefono ?? undefined, coperti: p.coperti, inizio: p.inizio_at, fine: p.fine_at,
-      stato: p.stato, fonte: p.fonte, note: p.note ?? undefined, allergeni: p.allergeni ?? [], tag: p.tag ?? [],
-      tavoloId: p.tavolo_id, tavoliExt: p.tavoli_ext ?? [],
-    }));
+    this._prenotazioni = ((pren ?? []) as Riga[]).map(this.mappaPrenotazione);
     this.emit();
+  }
+
+  private mappaPrenotazione = (p: Riga): Prenotazione => ({
+    id: p.id, nome: p.nome_ospite, telefono: p.telefono ?? undefined, coperti: p.coperti, inizio: p.inizio_at, fine: p.fine_at,
+    stato: p.stato, fonte: p.fonte, note: p.note ?? undefined, allergeni: p.allergeni ?? [], tag: p.tag ?? [],
+    tavoloId: p.tavolo_id, tavoliExt: p.tavoli_ext ?? [],
+  });
+
+  async prenotazioniPeriodo(dal: string, al: string) {
+    const { data, error } = await this.sb.from('prenotazioni').select('*').gte('inizio_at', dal).lt('inizio_at', al).neq('stato', 'cancellata').order('inizio_at');
+    if (error) errore(error);
+    return ((data ?? []) as Riga[]).map(this.mappaPrenotazione);
   }
 
   private mappaLavoro = (j: Riga): PrintJob => ({

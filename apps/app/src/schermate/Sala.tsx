@@ -189,6 +189,7 @@ export function Sala() {
             <button type="button" onClick={() => setListaAperta(true)} className="premibile flex h-9 items-center gap-2 rounded-md border border-border px-3 text-text lg:hidden">
               <CalendarCheck size={18} weight="bold" aria-hidden="true" />Prenotazioni {daSedere.length}
             </button>
+            <Link to="/prenotazioni" className="premibile flex h-9 items-center gap-2 rounded-md border border-border px-3 text-text"><CalendarCheck size={18} weight="bold" aria-hidden="true" />Planning</Link>
             <button type="button" onClick={() => setMessaggio(true)} className="premibile flex h-9 items-center gap-2 rounded-md border border-border px-3 text-text"><ChatCircleText size={18} weight="bold" aria-hidden="true" />Messaggio</button>
             <Link to="/cucina" className="premibile flex h-9 items-center gap-2 rounded-md border border-border px-3 text-text">{Icona.cucina}Monitor cucina</Link>
             {(puoGestire(operatore?.ruolo) || operatore?.ruolo === 'cassiere') && (
@@ -343,6 +344,7 @@ export function Sala() {
       <Foglio aperto={altroAperto} onChiudi={() => setAltroAperto(false)} titolo="Altro">
         <div className="grid grid-cols-2 gap-2">
           <VoceAltro icona={<ChatCircleText size={24} weight="bold" aria-hidden />} testo="Messaggio ai reparti" onClick={() => { setAltroAperto(false); setMessaggio(true); }} />
+          <VoceAltro icona={<CalendarCheck size={24} weight="bold" aria-hidden />} testo="Prenotazioni e planning" onClick={() => nav('/prenotazioni')} />
           <VoceAltro icona={Icona.cucina} testo="Monitor cucina" onClick={() => nav('/cucina')} />
           {(puoGestire(operatore?.ruolo) || operatore?.ruolo === 'cassiere') && <VoceAltro icona={<ChartBar size={24} weight="bold" aria-hidden />} testo="Cassa" onClick={() => nav('/cassa')} />}
           {puoGestire(operatore?.ruolo) && <VoceAltro icona={<GearSix size={24} weight="bold" aria-hidden />} testo="Gestione" onClick={() => nav('/gestione')} />}
