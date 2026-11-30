@@ -173,10 +173,22 @@ export function DatiProvider({ children, schermataCollega }: { children: ReactNo
   useEffect(() => {
     if (stato.fase !== 'pronto' || !stato.db.sincronizzaPrenotazioni) return;
     const db = stato.db;
-    const giro = () => void db.sincronizzaPrenotazioni!().catch(() => { /* senza rete: riprova al giro dopo */ });
+    // La cassa che stampa tiene il passo con Table Flow ogni 10 secondi; telefoni e tablet ogni minuto.
+    // In più: appena in cassa succede qualcosa da dire a Table Flow (pagato, seduto) si manda subito,
+    // e quando l'app torna in primo piano si rilegge.
+    let inCorso = false, ancora = false;
+    const giro = () => {
+      if (inCorso) { ancora = true; return; }
+      inCorso = true;
+      void db.sincronizzaPrenotazioni!().catch(() => { /* senza rete: riprova al giro dopo */ })
+        .finally(() => { inCorso = false; if (ancora) { ancora = false; giro(); } });
+    };
     giro();
-    const t = setInterval(giro, 60_000);
-    return () => clearInterval(t);
+    const t = setInterval(giro, deveStampare(stato.modalita) ? 10_000 : 60_000);
+    const via = db.allUscitaTableFlow?.(() => giro());
+    const visibile = () => { if (document.visibilityState === 'visible') giro(); };
+    document.addEventListener('visibilitychange', visibile);
+    return () => { clearInterval(t); via?.(); document.removeEventListener('visibilitychange', visibile); };
   }, [stato]);
 
   const toast: Ctx['toast'] = useCallback(({ testo, tipo = 'info' }) => {

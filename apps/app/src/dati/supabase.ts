@@ -409,6 +409,15 @@ export class SupabaseDataLayer implements DataLayer {
     await this.caricaServizio();
   }
 
+  allUscitaTableFlow(cb: () => void) {
+    const canale = this.sb.channel(`uscite-${this.localeId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'prenotazioni_uscita', filter: `locale_id=eq.${this.localeId}` }, () => cb())
+      .subscribe();
+    // Avviso di Table Flow ("è cambiata una prenotazione"), se su Lovable è attivo.
+    const avviso = this.sb.channel(`table-flow-${this.localeId}`).on('broadcast', { event: 'cambiata' }, () => cb()).subscribe();
+    return () => { void this.sb.removeChannel(canale); void this.sb.removeChannel(avviso); };
+  }
+
   async sincronizzaPrenotazioni() {
     const { data, error } = await this.sb.functions.invoke('prenotazioni', { body: {} });
     if (error && !data) throw new ErroreDominio(`Collegamento con Table Flow: ${error.message}`);

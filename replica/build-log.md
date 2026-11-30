@@ -138,3 +138,4 @@ Screenshot in `replica/clone-screens/`.
 - v0.8.7: le impostazioni del locale (POS, promozioni, menu fissi, metodi) non si salvavano: mancava la regola di modifica su locali. Ora il salvataggio avvisa se non va.
 - v0.8.8: mance con carta (No/5/10/15%/importo; sul POS conto+mancia, scontrino solo conto), report "Carte per POS" e "Mance" per cameriere; nel Conto si tocca un piatto per toglierlo/offrirlo, storno parziale (storna_parte).
 - 30/11 (solo database): Table Flow: i seduti (walk-in e arrivati) si aprono da soli in cassa con coperti e tavoli uniti; tavolo aperto dalla sala si aggancia alla prenotazione di quel tavolo; chiuso in cassa non torna seduto.
+- v0.8.9: Table Flow quasi istantaneo: cassa ogni 10 s, invio immediato degli stati (realtime su prenotazioni_uscita), avviso da Table Flow via funzione table-flow-avviso (broadcast).

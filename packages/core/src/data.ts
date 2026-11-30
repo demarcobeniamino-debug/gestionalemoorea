@@ -67,6 +67,8 @@ export interface DataLayer {
   segnaNonPresentato(prenotazioneId: string): Promise<void>;
   /** Legge subito le prenotazioni nuove da Table Flow (dove c'è il collegamento). */
   sincronizzaPrenotazioni?(): Promise<{ importate: number; inviate: number; errori: string[] }>;
+  /** Avvisa appena c'è uno stato da mandare a Table Flow (tavolo pagato, seduto…). */
+  allUscitaTableFlow?(cb: () => void): () => void;
   /** Aggiunge un piatto (o una voce libera). Lo stesso piatto senza varianti, non ancora inviato, aumenta la quantità. */
   aggiungiRiga(comandaId: string, r: NuovaRiga): Promise<RigaComanda>;
   togliRiga(rigaId: string): Promise<void>;
