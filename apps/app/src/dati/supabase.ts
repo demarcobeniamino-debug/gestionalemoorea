@@ -527,8 +527,9 @@ export class SupabaseDataLayer implements DataLayer {
     if (error) errore(error);
   }
   async salvaImpostazioni(i: Impostazioni) {
-    const { error } = await this.sb.from('locali').update({ impostazioni: i, updated_at: new Date().toISOString() }).eq('id', this.localeId);
+    const { data, error } = await this.sb.from('locali').update({ impostazioni: i, updated_at: new Date().toISOString() }).eq('id', this.localeId).select('id');
     if (error) errore(error);
+    if (!data?.length) throw new ErroreDominio('Impostazioni non salvate: questo utente non può modificare il locale.');
     await this.ricaricaSetup();
   }
 
