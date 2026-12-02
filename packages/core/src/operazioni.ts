@@ -1,7 +1,7 @@
 // Preparazione delle operazioni di servizio: funzioni pure, usate sia dai dati in memoria (demo)
 // sia dal database (Supabase). Così il ticket e lo scontrino sono identici in entrambi i casi.
 
-import type { Comanda, Documento, Pagamento, RigaComanda, RigaDocumento, TipoMessaggio } from './types';
+import type { Comanda, Documento, Pagamento, ParteConto, RigaComanda, RigaDocumento, TipoMessaggio } from './types';
 import { PAGAMENTO_RT } from './types';
 import type { Setup } from './seed';
 import type { Ticket } from './ticket';
@@ -17,8 +17,30 @@ export interface Incasso {
   scontoCents?: number;
   /** Alla romana: quale quota si sta pagando. */
   quota?: { indice: number; di: number };
+  /** Conto separato: paga solo questi piatti (e questi coperti). */
+  parte?: ParteConto;
   /** Codice lotteria degli scontrini del cliente. */
   lotteria?: string;
+  /** Scontrini già emessi del conto (per sapere cosa resta nel conto separato). */
+  docEmessi?: Documento[];
+}
+
+/** Conto separato: quanto resta da pagare di ogni riga e quanti coperti, togliendo le parti già emesse. */
+export function restiSeparato(righe: RigaComanda[], coperti: number, documenti: Documento[]) {
+  const pagate = new Map<string, number>();
+  let copertiPagati = 0;
+  for (const d of documenti) {
+    if (d.stato !== 'emesso' || !d.parte) continue;
+    for (const x of d.parte.righe) pagate.set(x.id, (pagate.get(x.id) ?? 0) + x.quantita);
+    copertiPagati += d.parte.coperti;
+  }
+  const out = new Map<string, number>();
+  for (const r of righe) {
+    if (r.stato === 'stornata' || r.omaggio || r.parentId) continue;
+    const resto = r.quantita - (pagate.get(r.id) ?? 0);
+    if (resto > 0) out.set(r.id, resto);
+  }
+  return { righe: out, coperti: Math.max(0, coperti - copertiPagati) };
 }
 
 const tavoloLabel = (s: Setup, c: Comanda) => {
@@ -95,7 +117,21 @@ export function preparaIncasso(s: Setup, c: Comanda, righe: RigaComanda[], inc: 
   if (righe.some((r) => r.stato === 'da_inviare')) throw new ErroreDominio('Ci sono righe non ancora inviate');
   let righeDoc = righeDocumento(righe, c.coperti, s.locale.copertoCents, s.aliquote, s.locale.aliquotaCopertoId);
   let sconto = inc.scontoCents ?? 0;
-  if (inc.quota) {
+  if (inc.parte) {
+    // Conto separato: sullo scontrino i piatti veri che paga questo commensale.
+    const resti = restiSeparato(righe, c.coperti, inc.docEmessi ?? []);
+    const sel = inc.parte.righe.filter((x) => x.quantita > 0);
+    if (!sel.length && !inc.parte.coperti) throw new ErroreDominio('Scegli cosa paga');
+    const scelte = sel.map((x) => {
+      const r = righe.find((y) => y.id === x.id);
+      if (!r || r.stato === 'stornata' || r.omaggio || r.parentId) throw new ErroreDominio('Piatto non valido');
+      if (x.quantita > (resti.righe.get(r.id) ?? 0) + 1e-9) throw new ErroreDominio(`“${r.descrizione}” è già stato pagato`);
+      return { ...r, quantita: x.quantita };
+    });
+    if (inc.parte.coperti > resti.coperti) throw new ErroreDominio('Coperti già pagati');
+    righeDoc = righeDocumento(scelte, inc.parte.coperti, s.locale.copertoCents, s.aliquote, s.locale.aliquotaCopertoId);
+    sconto = 0;
+  } else if (inc.quota) {
     // Quota alla romana: una riga per reparto IVA, in proporzione; i centesimi in più sull'ultima quota.
     const totale = totaleRighe(righeDoc) - sconto;
     const importo = dividiAllaRomana(totale, inc.quota.di)[inc.quota.indice - 1];

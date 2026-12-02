@@ -127,6 +127,8 @@ export interface Documento {
   origineId?: string;
   stato: StatoDocumento; righe: RigaDocumento[]; scontoCents: Cents; totaleCents: Cents;
   pagamenti: Pagamento[]; quota?: { indice: number; di: number };
+  /** Conto separato: quali righe (e quante) e quanti coperti paga questo scontrino. */
+  parte?: ParteConto;
   rtZNumero?: number; rtDocNumero?: number; rtData?: string; errore?: string;
   idempotencyKey: string; createdAt: string;
 }
@@ -256,3 +258,6 @@ export interface Impostazioni {
   /** POS bancari del locale: collegati alla cassa (Protocollo 17) o usati a mano. */
   pos?: import('./pos17').PosConfig[];
 }
+
+/** Una parte del conto separato per piatti. */
+export interface ParteConto { righe: { id: string; quantita: number }[]; coperti: number }

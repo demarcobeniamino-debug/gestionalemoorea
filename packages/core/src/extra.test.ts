@@ -1,3 +1,4 @@
+import { restiSeparato } from './operazioni';
 import { describe, it, expect } from 'vitest';
 import { FakeDataLayer, CodaStampa, TrasportoSimulato, seedDemo, calcolaConto, calcolaFattura, xmlFattura, controllaIntestatario, controllaCedente, anteprima, riepilogo, ponteVivo, esportaCorrispettivi, giornoDiServizio, CassaOffline, datiDaSincronizzare, messaggioPagamento, incornicia, lrc, leggiEsitoPos, type Cliente } from './index';
 
@@ -458,5 +459,38 @@ describe('Storno parziale', () => {
     expect(tolte.map((x) => x.quantita)).toEqual([1]);
     const t = db.lavori().find((j) => j.idempotencyKey === 's1')!;
     expect(anteprima(t.ticket!, 42).map((x) => x.testo).join('\n')).toMatch(/1\b/);
+  });
+});
+
+describe('Conto separato per piatti', () => {
+  it('ognuno paga i suoi piatti e i suoi coperti; il conto si chiude quando è pagato tutto', async () => {
+    const { db, coda } = nuovo();
+    const c = await db.apriTavolo('t2', 2, OP);
+    const [a, b] = db.setup().articoli.filter((x) => !x.esaurito);
+    for (let i = 0; i < 3; i++) await db.aggiungiRiga(c.id, { articoloId: a.id });
+    await db.aggiungiRiga(c.id, { articoloId: b.id });
+    await db.invia(c.id, 'k1', OP);
+    await coda.elabora();
+    const ra = db.righe(c.id).find((x) => x.articoloId === a.id)!;
+    const rb = db.righe(c.id).find((x) => x.articoloId === b.id)!;
+    const totale = calcolaConto(db.righe(c.id), 2, db.setup().locale.copertoCents).totaleCents;
+
+    const p1 = { righe: [{ id: ra.id, quantita: 2 }], coperti: 1 };
+    const d1 = await db.incassa(c.id, { pagamenti: [{ tipo: 'contanti', importoCents: 100000 }], parte: p1 }, 's1', OP);
+    expect(d1.righe.map((r) => [r.descrizione, r.quantita])).toEqual([[ra.descrizione, 2], ['Coperto', 1]]);
+    await coda.elabora();
+    expect(db.comanda(c.id)!.stato).not.toBe('chiusa');
+
+    // Non si può ripagare quello che è già pagato.
+    await expect(db.incassa(c.id, { pagamenti: [{ tipo: 'contanti', importoCents: 100000 }], parte: { righe: [{ id: ra.id, quantita: 2 }], coperti: 0 } }, 's2', OP)).rejects.toThrow(/già stato pagato/);
+
+    const resti = restiSeparato(db.righe(c.id), 2, db.documenti(c.id));
+    expect(resti.righe.get(ra.id)).toBe(1);
+    expect(resti.coperti).toBe(1);
+    const resto2 = Math.round(ra.prezzoUnitarioCents) + rb.prezzoUnitarioCents + db.setup().locale.copertoCents;
+    const d2 = await db.incassa(c.id, { pagamenti: [{ tipo: 'carta', importoCents: resto2 }], parte: { righe: [{ id: ra.id, quantita: 1 }, { id: rb.id, quantita: 1 }], coperti: 1 } }, 's3', OP);
+    await coda.elabora();
+    expect(d1.totaleCents + d2.totaleCents).toBe(totale);
+    expect(db.comanda(c.id)!.stato).toBe('chiusa');
   });
 });

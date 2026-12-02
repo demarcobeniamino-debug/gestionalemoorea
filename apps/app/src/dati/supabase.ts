@@ -145,6 +145,7 @@ export class SupabaseDataLayer implements DataLayer {
     scontoCents: d.sconto_cents, totaleCents: d.totale_cents,
     pagamenti: (d.pagamenti ?? []).map((p: Riga) => ({ tipo: p.tipo, importoCents: p.importo_cents, descrizione: p.descrizione ?? undefined, posId: p.pos_id ?? undefined, manciaCents: p.mancia_cents || undefined })),
     quota: d.quota_di ? { indice: d.quota_indice, di: d.quota_di } : undefined,
+    parte: d.parte ?? undefined,
     rtZNumero: d.rt_z_numero ?? undefined, rtDocNumero: d.rt_doc_numero ?? undefined, errore: d.errore ?? undefined,
     rtData: d.rt_emesso_at ? new Date(d.rt_emesso_at).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' }) : undefined,
     idempotencyKey: d.idempotency_key, createdAt: d.created_at,
@@ -643,11 +644,11 @@ export class SupabaseDataLayer implements DataLayer {
 
   async incassa(comandaId: string, inc: Incasso, key: string, operatore?: Operatore) {
     const c = this.comandaAperta(comandaId);
-    const prep = preparaIncasso(this._setup, c, this.righe(comandaId), inc);
+    const prep = preparaIncasso(this._setup, c, this.righe(comandaId), { ...inc, docEmessi: this.documenti(comandaId) });
     const { data, error } = await this.sb.rpc('incassa', {
       p_comanda: comandaId, p_stampante: prep.stampanteId, p_key: key, p_operatore: operatore?.id ?? null,
       p_totale: prep.totaleCents, p_sconto: prep.scontoCents, p_quota_indice: inc.quota?.indice ?? null, p_quota_di: inc.quota?.di ?? null,
-      p_righe: prep.righe, p_pagamenti: prep.pagamenti, p_xml: prep.xml,
+      p_righe: prep.righe, p_pagamenti: prep.pagamenti, p_xml: prep.xml, ...(inc.parte ? { p_parte: inc.parte } : {}),
     });
     if (error) errore(error);
     await this.caricaServizio();

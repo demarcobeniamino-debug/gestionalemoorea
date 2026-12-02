@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bank, CheckCircle, CreditCard, HandHeart, Money, Percent, Ticket, Trash, Warning } from '@phosphor-icons/react';
 import { EliminaConto, Proforma } from './ChiudiSenzaIncasso';
 import { PannelloPagamento } from './Pagamento';
-import { type RigaComanda, nomeConto, calcolaConto, dividiAllaRomana, euro, importoRiga, nomeCliente, type Cliente, type Documento, type Pagamento, type TipoPagamento } from '@gr/core';
+import { type RigaComanda, nomeConto, restiSeparato, calcolaConto, dividiAllaRomana, euro, importoRiga, nomeCliente, type Cliente, type Documento, type Pagamento, type TipoPagamento } from '@gr/core';
 import { nuovaChiave, useApp, useAzione, useDati } from '../dati/contesto';
 import { Testata } from '../ui/Testata';
 import { Foglio, Icona, Pulsante, Spinner, useConferma } from '../ui/primitivi';
@@ -19,7 +19,9 @@ export function Conto() {
   const { esegui } = useAzione();
   const nav = useNavigate();
   const { comanda, righe, documenti, setup } = useDati((d) => ({ comanda: d.comanda(id), righe: d.righe(id), documenti: d.documenti(id), setup: d.setup() }));
-  const [modo, setModo] = useState<'unico' | 'romana'>('unico');
+  const [modo, setModo] = useState<'unico' | 'romana' | 'separato'>('unico');
+  const [sel, setSel] = useState<Record<string, number>>({});
+  const [copSel, setCopSel] = useState<number | null>(null);
   const [persone, setPersone] = useState(Math.max(2, comanda?.coperti || 2));
   const [sconto, setSconto] = useState<{ cents: number; etichetta: string; da: string } | null>(null);
   const [scontoAperto, setScontoAperto] = useState(false);
@@ -39,14 +41,23 @@ export function Conto() {
   const ultimoErrore = [...documenti].reverse().find((d) => d.stato === 'errore');
 
   const quoteEmesse = emessi.filter((d) => d.quota);
+  const partiEmesse = emessi.filter((d) => d.parte);
   const romanaBloccata = quoteEmesse.length > 0;
+  const separatoBloccato = partiEmesse.length > 0;
   const nQuote = romanaBloccata ? quoteEmesse[0].quota!.di : persone;
-  const modoEff = romanaBloccata ? 'romana' : modo;
+  const modoEff = romanaBloccata ? 'romana' : separatoBloccato ? 'separato' : modo;
+  // Conto separato: cosa resta da pagare e cosa paga chi è davanti alla cassa adesso.
+  const resti = useMemo(() => restiSeparato(righe, comanda?.coperti ?? 0, documenti), [righe, comanda?.coperti, documenti]);
+  const copScelti = Math.min(copSel ?? Math.min(1, resti.coperti), resti.coperti);
+  const unitario = (r: RigaComanda) => r.prezzoUnitarioCents + r.varianti.reduce((t, v) => t + v.deltaCents, 0);
+  const totaleSel = righe.reduce((t, r) => t + Math.round(unitario(r) * Math.min(sel[r.id] ?? 0, resti.righe.get(r.id) ?? 0)), 0) + copScelti * setup.locale.copertoCents;
+  const restaSeparato = [...resti.righe.values()].some((q) => q > 0) || resti.coperti > 0;
   // Lo sconto vale solo sul conto unico (alla romana si dividerebbe in modo diverso a ogni quota).
   const scontoCents = modoEff === 'unico' && sconto ? Math.min(sconto.cents, conto.totaleCents) : 0;
   const quote = modoEff === 'romana' ? dividiAllaRomana(conto.totaleCents, nQuote) : [conto.totaleCents - scontoCents];
-  const prossima = modoEff === 'romana' ? (Array.from({ length: nQuote }, (_, i) => i + 1).find((i) => !quoteEmesse.some((d) => d.quota!.indice === i)) ?? null) : 1;
-  const daIncassare = prossima ? quote[prossima - 1] : 0;
+  const prossima = modoEff === 'romana' ? (Array.from({ length: nQuote }, (_, i) => i + 1).find((i) => !quoteEmesse.some((d) => d.quota!.indice === i)) ?? null)
+    : modoEff === 'separato' ? (restaSeparato ? 1 : null) : 1;
+  const daIncassare = modoEff === 'separato' ? totaleSel : prossima ? quote[prossima - 1] : 0;
 
   useEffect(() => {
     if (comanda?.stato === 'chiusa' && !comanda.proforma) {
@@ -62,9 +73,13 @@ export function Conto() {
     await db.incassa(comanda.id, {
       pagamenti,
       quota: modoEff === 'romana' ? { indice: prossima, di: nQuote } : undefined,
+      parte: modoEff === 'separato'
+        ? { righe: Object.entries(sel).map(([rid, q]) => ({ id: rid, quantita: Math.min(q, resti.righe.get(rid) ?? 0) })).filter((x) => x.quantita > 0), coperti: copScelti }
+        : undefined,
       scontoCents: scontoCents || undefined,
       lotteria,
     }, nuovaChiave(), operatore ?? undefined);
+    setSel({}); setCopSel(null);
   });
 
   const statoQuota = (i: number): { testo: string; doc?: Documento; tono: 'ok' | 'attivo' | 'errore' | 'attesa' } => {
@@ -82,10 +97,10 @@ export function Conto() {
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         <section aria-label="Dividi il conto" className="flex min-w-0 flex-none flex-col gap-5 p-4 md:flex-1 md:overflow-y-auto md:p-6">
           <div role="radiogroup" aria-label="Come si paga" className="flex w-max gap-1 rounded-pill bg-surface p-1">
-            {(['unico', 'romana'] as const).map((m) => (
-              <button key={m} type="button" role="radio" aria-checked={modoEff === m} disabled={romanaBloccata}
-                onClick={() => setModo(m)} className={`premibile h-11 rounded-pill px-5 text-[15px] font-semibold disabled:cursor-not-allowed ${modoEff === m ? 'bg-accent text-on-accent' : 'text-text-muted'}`}>
-                {m === 'unico' ? 'Conto unico' : 'Alla romana'}</button>
+            {(['unico', 'romana', 'separato'] as const).map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={modoEff === m} disabled={romanaBloccata || separatoBloccato}
+                onClick={() => setModo(m)} className={`premibile h-11 rounded-pill px-4 text-[15px] font-semibold disabled:cursor-not-allowed sm:px-5 ${modoEff === m ? 'bg-accent text-on-accent' : 'text-text-muted'}`}>
+                {m === 'unico' ? 'Conto unico' : m === 'romana' ? 'Alla romana' : 'Separato'}</button>
             ))}
           </div>
 
@@ -113,6 +128,11 @@ export function Conto() {
                 })}
               </ol>
             </>
+          )}
+
+          {modoEff === 'separato' && (
+            <ContoSeparato righe={righe} resti={resti} sel={sel} setSel={setSel} copertoCents={setup.locale.copertoCents}
+              copScelti={copScelti} setCopSel={setCopSel} pagate={partiEmesse.length} totaleSel={totaleSel} unitario={unitario} />
           )}
 
           <div className="flex flex-1 flex-col rounded-lg bg-surface p-4 md:p-5">
@@ -167,8 +187,8 @@ export function Conto() {
             <div role="alert" className="rounded-lg border border-danger p-3 text-sm font-semibold text-danger">{ultimoErrore.errore}</div>
           )}
           <PannelloPagamento comanda={comanda} cliente={cliente} daIncassare={daIncassare}
-            etichetta={modoEff === 'romana' && prossima ? `Quota ${prossima}` : 'Da incassare'}
-            inStampa={!!inCorso} bloccato={!prossima || !!inCorso || !!daVerificare || righe.length === 0} onIncassa={incassa} />
+            etichetta={modoEff === 'romana' && prossima ? `Quota ${prossima}` : modoEff === 'separato' ? `Separato · conto ${partiEmesse.length + 1}` : 'Da incassare'}
+            inStampa={!!inCorso} bloccato={!prossima || !!inCorso || !!daVerificare || righe.length === 0 || (modoEff === 'separato' && totaleSel <= 0)} onIncassa={incassa} />
           {!emessi.length && !inCorso && !daVerificare && (
             <div className="grid grid-cols-2 gap-2">
               <Pulsante taglia="lg" icona={<HandHeart size={20} weight="bold" aria-hidden />} disabled={!righe.some((r) => r.stato !== 'stornata')}
@@ -247,5 +267,63 @@ function FoglioSconto({ aperto, totaleCents, onChiudi, onApplica }: {
       {errore && <p role="alert" className="mb-3 text-sm font-semibold text-danger">{errore}</p>}
       <Pulsante variante="primario" taglia="lg" className="w-full" onClick={() => void conferma()}>Applica sconto</Pulsante>
     </Foglio>
+  );
+}
+
+/** Conto separato: ogni commensale sceglie i suoi piatti (anche 1 di 3) e i suoi coperti, e paga solo quelli. */
+function ContoSeparato({ righe, resti, sel, setSel, copertoCents, copScelti, setCopSel, pagate, totaleSel, unitario }: {
+  righe: RigaComanda[]; resti: { righe: Map<string, number>; coperti: number }; sel: Record<string, number>;
+  setSel: (f: (x: Record<string, number>) => Record<string, number>) => void; copertoCents: number;
+  copScelti: number; setCopSel: (n: number) => void; pagate: number; totaleSel: number; unitario: (r: RigaComanda) => number;
+}) {
+  const daPagare = righe.filter((r) => (resti.righe.get(r.id) ?? 0) > 0);
+  const cambia = (id: string, d: number) => setSel((x) => ({ ...x, [id]: Math.max(0, Math.min((x[id] ?? 0) + d, resti.righe.get(id) ?? 0)) }));
+  const tuttoIlResto = () => { setSel(() => Object.fromEntries(daPagare.map((r) => [r.id, resti.righe.get(r.id)!]))); setCopSel(resti.coperti); };
+  const passo = 'premibile grid h-11 w-11 flex-none place-items-center rounded-md bg-surface-2 text-xl font-bold disabled:opacity-30';
+  if (!daPagare.length && !resti.coperti) return null;
+  return (
+    <div className="rounded-lg border border-focus bg-surface p-4 md:p-5">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-base font-bold">Cosa paga {pagate ? `il prossimo (${pagate} già ${pagate === 1 ? 'pagato' : 'pagati'})` : 'il primo'}</h2>
+        <button type="button" onClick={tuttoIlResto} className="premibile text-sm font-semibold text-accent underline-offset-4 hover:underline">Tutto quello che resta</button>
+      </div>
+      <ul className="flex flex-col divide-y divide-border">
+        {daPagare.map((r) => {
+          const resto = resti.righe.get(r.id)!;
+          const q = Math.min(sel[r.id] ?? 0, resto);
+          return (
+            <li key={r.id} className={`flex items-center gap-3 py-2 ${q ? '' : 'opacity-90'}`}>
+              <button type="button" onClick={() => cambia(r.id, q >= resto ? -q : 1)} className="premibile min-w-0 flex-1 text-left">
+                <span className="block truncate text-[15px] font-semibold">{r.descrizione}</span>
+                <span className="block text-xs text-text-muted tabular-nums">{euro(unitario(r))} cad.{resto !== r.quantita ? ` · restano ${resto} di ${r.quantita}` : resto > 1 ? ` · ${resto} in tutto` : ''}</span>
+              </button>
+              {resto > 1 ? (
+                <>
+                  <button type="button" aria-label={`Uno in meno: ${r.descrizione}`} disabled={!q} onClick={() => cambia(r.id, -1)} className={passo}>−</button>
+                  <output className="w-6 text-center text-lg font-bold tabular-nums">{q}</output>
+                  <button type="button" aria-label={`Uno in più: ${r.descrizione}`} disabled={q >= resto} onClick={() => cambia(r.id, 1)} className={passo}>+</button>
+                </>
+              ) : (
+                <button type="button" role="checkbox" aria-checked={q > 0} aria-label={r.descrizione} onClick={() => cambia(r.id, q ? -1 : 1)}
+                  className={`premibile h-11 rounded-pill px-4 text-sm font-semibold ${q ? 'bg-accent text-on-accent' : 'border border-border'}`}>{q ? 'Paga' : 'Scegli'}</button>
+              )}
+              <span className="w-20 text-right text-[15px] font-semibold tabular-nums">{q ? euro(Math.round(unitario(r) * q), false) : ''}</span>
+            </li>
+          );
+        })}
+        {resti.coperti > 0 && copertoCents > 0 && (
+          <li className="flex items-center gap-3 py-2">
+            <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold">Coperto</span><span className="block text-xs text-text-muted tabular-nums">{euro(copertoCents)} cad. · restano {resti.coperti}</span></span>
+            <button type="button" aria-label="Un coperto in meno" disabled={!copScelti} onClick={() => setCopSel(copScelti - 1)} className={passo}>−</button>
+            <output className="w-6 text-center text-lg font-bold tabular-nums">{copScelti}</output>
+            <button type="button" aria-label="Un coperto in più" disabled={copScelti >= resti.coperti} onClick={() => setCopSel(copScelti + 1)} className={passo}>+</button>
+            <span className="w-20 text-right text-[15px] font-semibold tabular-nums">{copScelti ? euro(copScelti * copertoCents, false) : ''}</span>
+          </li>
+        )}
+      </ul>
+      <div className="mt-3 flex items-baseline justify-between border-t border-border pt-3">
+        <span className="font-semibold">Paga adesso</span><span className="text-xl font-bold tabular-nums">{euro(totaleSel)}</span>
+      </div>
+    </div>
   );
 }

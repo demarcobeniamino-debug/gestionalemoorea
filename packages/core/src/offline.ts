@@ -95,7 +95,7 @@ export function datiDaSincronizzare(base: Istantanea, s: StatoOffline) {
   // Solo documenti con un esito definitivo: in stampa o da verificare restano sulla cassa finché non si chiariscono.
   const documenti = s.documenti.filter((d) => !uguale(d, prima.d.get(d.id)) && ['emesso', 'annullato', 'errore'].includes(d.stato)).map((d) => ({
     id: d.id, locale_id: L, comanda_id: d.comandaId || null, tipo: d.tipo, stato: d.stato, totale_cents: d.totaleCents, sconto_cents: d.scontoCents,
-    quota_indice: d.quota?.indice ?? null, quota_di: d.quota?.di ?? null, rt_z_numero: d.rtZNumero ?? null, rt_doc_numero: d.rtDocNumero ?? null,
+    quota_indice: d.quota?.indice ?? null, quota_di: d.quota?.di ?? null, parte: d.parte ?? null, rt_z_numero: d.rtZNumero ?? null, rt_doc_numero: d.rtDocNumero ?? null,
     rt_matricola: base.setup.stampanti.find((x) => x.tipo === 'rt_epson_xml')?.matricolaRt ?? null,
     documento_origine_id: d.origineId ?? null, errore: d.errore ?? null, idempotency_key: d.idempotencyKey, created_at: isoPulito(d.createdAt),
     nuovo: !prima.d.has(d.id),

@@ -348,10 +348,10 @@ export class FakeDataLayer implements DataLayer {
       const c = this.comandaAperta(comandaId);
       if (this.documenti(comandaId).some((d) => d.stato === 'in_emissione' || d.stato === 'da_verificare'))
         throw new ErroreDominio('C’è uno scontrino in stampa o da verificare: controlla la cassa prima di continuare');
-      const prep = preparaIncasso(this.s, c, this.righe(comandaId), inc);
+      const prep = preparaIncasso(this.s, c, this.righe(comandaId), { ...inc, docEmessi: this.documenti(comandaId) });
       const doc: Documento = {
         id: uid(), comandaId, tipo: 'documento_commerciale', stato: 'in_emissione', righe: prep.righe, scontoCents: prep.scontoCents,
-        totaleCents: prep.totaleCents, pagamenti: inc.pagamenti, quota: inc.quota, idempotencyKey: key, createdAt: this.now().toISOString(),
+        totaleCents: prep.totaleCents, pagamenti: inc.pagamenti, quota: inc.quota, parte: inc.parte, idempotencyKey: key, createdAt: this.now().toISOString(),
       };
       this._documenti.set(doc.id, doc);
       this.nuovoLavoro({ tipo: 'documento_commerciale', stampanteId: prep.stampanteId, idempotencyKey: key, comandaId, documentoId: doc.id, xml: prep.xml });
