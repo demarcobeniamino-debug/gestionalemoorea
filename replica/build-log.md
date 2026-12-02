@@ -140,3 +140,4 @@ Screenshot in `replica/clone-screens/`.
 - 30/11 (solo database): Table Flow: i seduti (walk-in e arrivati) si aprono da soli in cassa con coperti e tavoli uniti; tavolo aperto dalla sala si aggancia alla prenotazione di quel tavolo; chiuso in cassa non torna seduto.
 - v0.8.9: Table Flow quasi istantaneo: cassa ogni 10 s, invio immediato degli stati (realtime su prenotazioni_uscita), avviso da Table Flow via funzione table-flow-avviso (broadcast).
 - v0.9.0: schermata Prenotazioni (elenco, planning tavoli, prossimi 14 giorni); walk-in aperti in cassa creati su Table Flow (in attesa di /gestionale/walkin su Lovable); coda verso Table Flow con attesa crescente.
+- v0.9.1: conto separato per piatti (documenti.parte, incassa p_parte), scontrino coi piatti veri, coperti per commensale.
