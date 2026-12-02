@@ -176,7 +176,7 @@ export function Conto() {
           </div>
         </section>
 
-        <aside aria-label="Pagamento" className="flex w-full flex-none flex-col gap-3 border-t border-border bg-surface p-4 md:w-[440px] md:border-l md:border-t-0 md:p-5">
+        <aside aria-label="Pagamento" className="flex w-full flex-none flex-col gap-3 border-t border-border bg-surface p-4 md:w-[440px] md:overflow-y-auto md:border-l md:border-t-0 md:p-5">
           {daVerificare && (
             <div role="alert" className="flex gap-2.5 rounded-lg bg-danger p-3 text-sm font-semibold text-on-danger">
               <Warning size={20} weight="fill" className="flex-none" aria-hidden />

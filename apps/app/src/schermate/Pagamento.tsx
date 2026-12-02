@@ -268,7 +268,7 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
             {tasti.map((t, i) => (
               <button key={i} type="button" onClick={() => tasto(t)}
                 aria-label={t === 'del' ? 'Cancella' : t === '=' ? 'Importo esatto' : t.startsWith('+') ? `Aggiungi ${t.slice(1)} euro` : t}
-                className={`premibile grid h-14 place-items-center rounded-md font-semibold tabular-nums ${t.startsWith('+') || t === '=' ? 'bg-border text-base' : 'bg-surface-2 text-xl'}`}>
+                className={`premibile grid h-14 place-items-center rounded-md [@media(max-height:860px)]:h-11 font-semibold tabular-nums ${t.startsWith('+') || t === '=' ? 'bg-border text-base' : 'bg-surface-2 text-xl'}`}>
                 {t === 'del' ? Icona.cancella : t === '=' ? 'Esatto' : t.startsWith('+') ? `+${t.slice(1)} €` : t}
               </button>
             ))}
@@ -304,10 +304,13 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
           Paga in più modi (es. parte contanti, parte carta)
         </button>
       )}
-      <Pulsante variante="conferma" taglia="xl" className="w-full" icona={inStampa ? undefined : Icona.scontrino}
-        disabled={bloccato || inParti} onClick={() => void incassa()}>
-        {inStampa ? <span className="flex items-center gap-2"><Spinner />Scontrino in stampa</span> : 'Incassa e stampa scontrino'}
-      </Pulsante>
+      {/* Sempre visibile: anche sugli schermi bassi della cassa il tasto resta in fondo, il resto scorre. */}
+      <div className="sticky bottom-0 z-10 -mx-4 border-t border-border bg-surface px-4 py-3 md:-mx-5 md:px-5">
+        <Pulsante variante="conferma" taglia="xl" className="w-full" icona={inStampa ? undefined : Icona.scontrino}
+          disabled={bloccato || inParti} onClick={() => void incassa()}>
+          {inStampa ? <span className="flex items-center gap-2"><Spinner />Scontrino in stampa</span> : 'Incassa e stampa scontrino'}
+        </Pulsante>
+      </div>
 
       {attesaPos && (
         <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6">

@@ -141,3 +141,4 @@ Screenshot in `replica/clone-screens/`.
 - v0.8.9: Table Flow quasi istantaneo: cassa ogni 10 s, invio immediato degli stati (realtime su prenotazioni_uscita), avviso da Table Flow via funzione table-flow-avviso (broadcast).
 - v0.9.0: schermata Prenotazioni (elenco, planning tavoli, prossimi 14 giorni); walk-in aperti in cassa creati su Table Flow (in attesa di /gestionale/walkin su Lovable); coda verso Table Flow con attesa crescente.
 - v0.9.1: conto separato per piatti (documenti.parte, incassa p_parte), scontrino coi piatti veri, coperti per commensale.
+- v0.9.2: Conto su schermi bassi: tasto "Incassa e stampa scontrino" sempre visibile, pannello che scorre, tastierino più basso.
