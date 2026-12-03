@@ -1,9 +1,9 @@
 // Articoli: piatti e bevande con prezzo, IVA, reparto, allergeni, varianti e ricetta.
 import { useMemo, useState } from 'react';
-import { Plus, Trash } from '@phosphor-icons/react';
+import { Globe, Plus, Trash } from '@phosphor-icons/react';
 import {
-  ALLERGENI_ETICHETTA, euro, foodCost, listinoPredefinito, prezzoDi,
-  type Allergene, type ArticoloRiga, type DistintaRiga, type Tabelle,
+  ALLERGENI_ETICHETTA, ETICHETTE_SITO, LINGUE_SITO, euro, foodCost, listinoPredefinito, prezzoDi,
+  type Allergene, type ArticoloRiga, type DistintaRiga, type EtichettaSito, type Tabelle,
 } from '@gr/core';
 import { Foglio, Pulsante, useConferma } from '../../ui/primitivi';
 import { CampoEuro, CampoNumero, Cerca, Chip, Interruttore, Seleziona, Testo } from '../../ui/campi';
@@ -15,24 +15,31 @@ export function Articoli() {
   const t = useTabelle();
   const [cerca, setCerca] = useState('');
   const [categoria, setCategoria] = useState<string | 'tutte'>('tutte');
-  const [archiviati, setArchiviati] = useState(false);
+  const [filtro, setFiltro] = useState<'tutti' | 'disattivati' | 'sito'>('tutti');
   const [aperto, setAperto] = useState<ArticoloRiga | 'nuovo' | null>(null);
 
   const categorie = [...t.categorie].sort((a, b) => a.ordine - b.ordine);
+  const { archivio, esegui } = useSalva();
+  // Interruttori nella lista: attivo in cassa / sul sito, senza aprire la scheda.
+  const cambiaAlVolo = (a: ArticoloRiga, p: { attivo?: boolean; sul_sito?: boolean }) =>
+    esegui(() => archivio.salva('articoli', { id: a.id, ...p }),
+      p.attivo === false ? `“${a.nome}” disattivato` : p.attivo ? `“${a.nome}” di nuovo attivo` : p.sul_sito ? `“${a.nome}” ora è sul sito` : `“${a.nome}” tolto dal sito`);
   const visibili = useMemo(() => t.articoli
-    .filter((a) => a.attivo !== archiviati)
+    .filter((a) => filtro === 'tutti' || (filtro === 'disattivati' ? !a.attivo : a.attivo && a.sul_sito))
     .filter((a) => categoria === 'tutte' || a.categoria_id === categoria)
     .filter((a) => !cerca || a.nome.toLowerCase().includes(cerca.toLowerCase()))
     .sort((a, b) => (categorie.findIndex((c) => c.id === a.categoria_id) - categorie.findIndex((c) => c.id === b.categoria_id)) || a.ordine - b.ordine || a.nome.localeCompare(b.nome)),
-  [t, cerca, categoria, archiviati, categorie]);
+  [t, cerca, categoria, filtro, categorie]);
   const nArchiviati = t.articoli.filter((a) => !a.attivo).length;
+  const nSito = t.articoli.filter((a) => a.attivo && a.sul_sito).length;
 
   return (
-    <Sezione titolo="Articoli" sotto={`${t.articoli.filter((a) => a.attivo).length} nel menu`}
+    <Sezione titolo="Articoli" sotto={`${t.articoli.filter((a) => a.attivo).length} attivi in cassa · ${nSito} sul sito`}
       azioni={<Pulsante variante="primario" taglia="md" icona={<Plus size={18} weight="bold" aria-hidden="true" />} onClick={() => setAperto('nuovo')} disabled={!categorie.length}>Nuovo articolo</Pulsante>}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Cerca valore={cerca} onCambia={setCerca} segnaposto="Cerca un piatto" />
-        {nArchiviati > 0 && <Chip attivo={archiviati} onClick={() => setArchiviati(!archiviati)}>Archiviati {nArchiviati}</Chip>}
+        <Chip attivo={filtro === 'sito'} onClick={() => setFiltro(filtro === 'sito' ? 'tutti' : 'sito')}><Globe size={16} weight="bold" aria-hidden />Sul sito {nSito}</Chip>
+        {nArchiviati > 0 && <Chip attivo={filtro === 'disattivati'} onClick={() => setFiltro(filtro === 'disattivati' ? 'tutti' : 'disattivati')}>Disattivati {nArchiviati}</Chip>}
       </div>
       <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
         <Chip attivo={categoria === 'tutte'} onClick={() => setCategoria('tutte')}>Tutte</Chip>
@@ -47,10 +54,10 @@ export function Articoli() {
         <Vuoto titolo="Prima crea una categoria" testo="Ogni articolo sta in una categoria (Primi, Cocktail…), che decide anche se va in cucina o al bar." />
       ) : !visibili.length ? (
         <Vuoto titolo={cerca ? 'Nessun articolo trovato' : 'Nessun articolo qui'} testo={cerca ? `Nessun piatto contiene “${cerca}”.` : 'Aggiungi il primo articolo di questa categoria.'}
-          azione={!cerca && !archiviati ? <Pulsante onClick={() => setAperto('nuovo')}>Nuovo articolo</Pulsante> : undefined} />
+          azione={!cerca && filtro === 'tutti' ? <Pulsante onClick={() => setAperto('nuovo')}>Nuovo articolo</Pulsante> : undefined} />
       ) : (
         <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
-          {visibili.map((a) => <RigaArticolo key={a.id} a={a} t={t} onApri={() => setAperto(a)} />)}
+          {visibili.map((a) => <RigaArticolo key={a.id} a={a} t={t} onApri={() => setAperto(a)} onCambia={(p) => void cambiaAlVolo(a, p)} />)}
         </ul>
       )}
 
@@ -62,26 +69,42 @@ export function Articoli() {
   );
 }
 
-function RigaArticolo({ a, t, onApri }: { a: ArticoloRiga; t: Tabelle; onApri: () => void }) {
+function MiniSwitch({ etichetta, attivo, onCambia }: { etichetta: string; attivo: boolean; onCambia: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={attivo} aria-label={etichetta} onClick={onCambia}
+      className="premibile flex h-11 flex-none flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold text-text-muted">
+      <span aria-hidden="true" className={`relative block h-5 w-9 rounded-pill transition-colors duration-fast ${attivo ? 'bg-accent' : 'bg-surface-2 ring-1 ring-inset ring-border-input'}`}>
+        <span className={`absolute left-0 top-0.5 h-4 w-4 rounded-pill bg-text transition-transform duration-fast ease-out ${attivo ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+      </span>
+      {etichetta.split(' ')[0]}
+    </button>
+  );
+}
+
+function RigaArticolo({ a, t, onApri, onCambia }: { a: ArticoloRiga; t: Tabelle; onApri: () => void; onCambia: (p: { attivo?: boolean; sul_sito?: boolean }) => void }) {
   const cat = t.categorie.find((c) => c.id === a.categoria_id);
   const prezzo = prezzoDi(a.id, t);
   const fc = foodCost(a.id, t);
   const pct = fc != null && prezzo > 0 ? Math.round((fc / prezzo) * 100) : null;
   return (
-    <li>
-      <button type="button" onClick={onApri} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-fast hover:bg-surface-2">
+    <li className={`flex items-center gap-1 pr-2 ${a.attivo ? '' : 'opacity-60'}`}>
+      <button type="button" onClick={onApri} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors duration-fast hover:bg-surface-2">
         <i aria-hidden="true" className="block h-9 w-1.5 flex-none rounded-pill" style={{ background: cat?.colore ?? '#a3acba' }} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-base font-semibold">{a.nome}</span>
           <span className="flex flex-wrap items-center gap-x-2 text-sm text-text-muted">
             {cat?.nome}
+            {!a.attivo && <span className="font-semibold text-warning">· disattivato</span>}
             {a.allergeni.length > 0 && <span>· {a.allergeni.length} allergeni</span>}
+            {(a.etichette ?? []).map((e) => <span key={e} className="rounded-sm bg-surface-2 px-1 text-[11px] font-bold uppercase">{e === 'top' ? 'TOP' : e === 'nuovo' ? 'NEW' : e === 'gf' ? 'GF' : e === 'veg' ? 'V' : e === 'vegan' ? 'VG' : '*'}</span>)}
             {pct != null && <span className={pct > 35 ? 'text-warning' : ''}>· food cost {pct}%</span>}
           </span>
         </span>
         {a.esaurito && <span className="rounded-pill border border-warning px-2 py-0.5 text-xs font-bold text-warning">Esaurito</span>}
-        <span className="w-24 flex-none text-right text-base font-semibold tabular-nums">{euro(prezzo)}</span>
+        <span className="w-20 flex-none text-right text-base font-semibold tabular-nums">{euro(prezzo)}</span>
       </button>
+      <MiniSwitch etichetta="Cassa attivo" attivo={a.attivo} onCambia={() => onCambia({ attivo: !a.attivo })} />
+      <MiniSwitch etichetta="Sito" attivo={!!a.sul_sito && a.attivo} onCambia={() => onCambia(a.attivo ? { sul_sito: !a.sul_sito } : { attivo: true, sul_sito: true })} />
     </li>
   );
 }
@@ -103,6 +126,14 @@ function EditorArticolo({ articolo, categoriaIniziale, onChiudi }: { articolo: A
   const [esaurito, setEsaurito] = useState(articolo?.esaurito ?? false);
   const [ricetta, setRicetta] = useState<Omit<DistintaRiga, 'articolo_id'>[]>(articolo ? t.distinte.filter((d) => d.articolo_id === articolo.id).map(({ articolo_id: _, ...d }) => d) : []);
   const [errore, setErrore] = useState<string | null>(null);
+  const [sulSito, setSulSito] = useState(articolo?.sul_sito ?? false);
+  const [etichette, setEtichette] = useState<EtichettaSito[]>(articolo?.etichette ?? []);
+  const [descr, setDescr] = useState<Record<string, string>>({ ...(articolo?.descrizione ?? {}) });
+  const [nota, setNota] = useState<Record<string, string>>({ ...(articolo?.nota ?? {}) });
+  const [nomeI18n, setNomeI18n] = useState<Record<string, string>>({ ...(articolo?.nome_i18n ?? {}) });
+  const [foto, setFoto] = useState(articolo?.immagine_url ?? '');
+  const [delGiorno, setDelGiorno] = useState<string | null>(articolo?.del_giorno ?? null);
+  const oggi = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 
   const categoria = t.categorie.find((c) => c.id === categoriaId);
   const centroCategoria = t.centri_produzione.find((c) => c.id === categoria?.centro_produzione_id);
@@ -116,6 +147,9 @@ function EditorArticolo({ articolo, categoriaIniziale, onChiudi }: { articolo: A
       ...(articolo ? { id: articolo.id } : { ordine: t.articoli.length, attivo: true }),
       nome: nome.trim(), nome_breve: nomeBreve.trim() || null, categoria_id: categoriaId, aliquota_iva_id: ivaId,
       centro_produzione_id: centroId || null, allergeni, esaurito,
+      sul_sito: sulSito, etichette,
+      descrizione: pulisci(descr), nota: pulisci(nota), nome_i18n: pulisci(nomeI18n),
+      immagine_url: foto.trim() || null, del_giorno: delGiorno,
     });
     const listino = listinoPredefinito(archivio.tabelle());
     if (listino) await archivio.salva('prezzi_listino', { listino_id: listino.id, articolo_id: a.id, prezzo_cents: prezzo });
@@ -131,14 +165,15 @@ function EditorArticolo({ articolo, categoriaIniziale, onChiudi }: { articolo: A
   }, articolo ? 'Articolo aggiornato' : 'Articolo aggiunto al menu');
 
   const toggle = <T,>(lista: T[], x: T) => (lista.includes(x) ? lista.filter((y) => y !== x) : [...lista, x]);
+  const pulisci = (m: Record<string, string>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
 
   return (
     <Foglio aperto onChiudi={onChiudi} titolo={articolo ? articolo.nome : 'Nuovo articolo'} piede={<>
           {articolo && (
             articolo.attivo
-              ? <Pulsante variante="fantasma" taglia="md" onClick={() => chiedi(`“${articolo.nome}” sparisce dal menu di cassa e palmari. Lo storico delle vendite resta e puoi ripristinarlo quando vuoi.`,
-                  () => void esegui(async () => { await archivio.salva('articoli', { id: articolo.id, attivo: false }); onChiudi(); }, 'Articolo archiviato'), 'Archivia')}>Archivia</Pulsante>
-              : <Pulsante variante="fantasma" taglia="md" onClick={() => void esegui(async () => { await archivio.salva('articoli', { id: articolo.id, attivo: true }); onChiudi(); }, 'Articolo di nuovo nel menu')}>Rimetti nel menu</Pulsante>
+              ? <Pulsante variante="fantasma" taglia="md" onClick={() => chiedi(`“${articolo.nome}” sparisce da cassa, palmari e sito. Resta nel database con lo storico: lo riattivi quando vuoi.`,
+                  () => void esegui(async () => { await archivio.salva('articoli', { id: articolo.id, attivo: false }); onChiudi(); }, 'Articolo disattivato'), 'Disattiva')}>Disattiva</Pulsante>
+              : <Pulsante variante="fantasma" taglia="md" onClick={() => void esegui(async () => { await archivio.salva('articoli', { id: articolo.id, attivo: true }); onChiudi(); }, 'Articolo di nuovo attivo')}>Riattiva</Pulsante>
           )}
           <span className="flex-1" />
           <Pulsante taglia="md" onClick={onChiudi}>Annulla</Pulsante>
@@ -189,7 +224,46 @@ function EditorArticolo({ articolo, categoriaIniziale, onChiudi }: { articolo: A
 
         <Ricetta ricetta={ricetta} setRicetta={setRicetta} t={t} costo={costo} prezzo={prezzo} />
 
-        <Interruttore etichetta="Esaurito" descrizione="Resta nel menu ma il cameriere non può ordinarlo." attivo={esaurito} onCambia={setEsaurito} />
+        <Interruttore etichetta="Esaurito" descrizione="Il cameriere non può ordinarlo; sul sito compare come “non disponibile oggi”." attivo={esaurito} onCambia={setEsaurito} />
+
+        <fieldset className="rounded-lg border border-border p-3">
+          <legend className="flex items-center gap-1.5 px-1 text-sm font-semibold text-text-muted"><Globe size={16} weight="bold" aria-hidden />Menu del sito</legend>
+          <div className="flex flex-col gap-3">
+            <Interruttore etichetta="Mostra sul sito" descrizione="Compare su mooreafoodclub.it/menu entro un minuto." attivo={sulSito} onCambia={setSulSito} />
+            <div className="flex flex-wrap items-center gap-2">
+              {(Object.keys(ETICHETTE_SITO) as EtichettaSito[]).map((e) => <Chip key={e} attivo={etichette.includes(e)} onClick={() => setEtichette(toggle(etichette, e))}>{ETICHETTE_SITO[e]}</Chip>)}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 rounded-md bg-bg p-3">
+              <span className="flex-1 text-sm">
+                <strong className="block">Piatto del giorno</strong>
+                <span className="text-text-muted">{delGiorno ? (delGiorno === oggi ? 'Sul sito solo oggi.' : `Sul sito solo il ${new Date(delGiorno).toLocaleDateString('it-IT')}.`) : 'Sempre nel menu (non è un piatto del giorno).'}</span>
+              </span>
+              {delGiorno
+                ? <Pulsante taglia="md" onClick={() => setDelGiorno(null)}>Sempre</Pulsante>
+                : <Pulsante taglia="md" onClick={() => { setDelGiorno(oggi); setSulSito(true); }}>Solo oggi</Pulsante>}
+            </div>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-sm font-semibold text-text-muted">Descrizione (italiano)</span>
+              <textarea rows={2} value={descr.it ?? ''} onChange={(e) => setDescr({ ...descr, it: e.target.value })} placeholder="Ingredienti, come sul menu"
+                className="rounded-md border border-border-input bg-bg px-3 py-2 text-base outline-none focus:border-focus" />
+            </label>
+            <Testo etichetta="Nota sotto il piatto (italiano)" value={nota.it ?? ''} onChange={(e) => setNota({ ...nota, it: e.target.value })} placeholder="Es. La versione senza glutine è servita senza avocado." />
+            <Testo etichetta="Foto (indirizzo)" value={foto} onChange={(e) => setFoto(e.target.value)} placeholder="https://…" aiuto="Facoltativa: sul sito appare “Vedi foto”." />
+            <details className="rounded-md bg-bg p-3">
+              <summary className="cursor-pointer text-sm font-semibold">Traduzioni ({Object.keys(LINGUE_SITO).filter((l) => l !== 'it' && descr[l]).length}/6)</summary>
+              <div className="mt-3 flex flex-col gap-4">
+                {Object.entries(LINGUE_SITO).filter(([l]) => l !== 'it').map(([l, nomeLingua]) => (
+                  <div key={l} className="flex flex-col gap-2">
+                    <p className="text-sm font-bold">{nomeLingua}</p>
+                    <Testo etichetta="Nome (se diverso)" value={nomeI18n[l] ?? ''} onChange={(e) => setNomeI18n({ ...nomeI18n, [l]: e.target.value })} placeholder={nome} />
+                    <Testo etichetta="Descrizione" value={descr[l] ?? ''} onChange={(e) => setDescr({ ...descr, [l]: e.target.value })} />
+                    {(nota.it || nota[l]) && <Testo etichetta="Nota" value={nota[l] ?? ''} onChange={(e) => setNota({ ...nota, [l]: e.target.value })} />}
+                  </div>
+                ))}
+              </div>
+            </details>
+          </div>
+        </fieldset>
 
       </div>
       {conferma}

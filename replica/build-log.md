@@ -142,3 +142,4 @@ Screenshot in `replica/clone-screens/`.
 - v0.9.0: schermata Prenotazioni (elenco, planning tavoli, prossimi 14 giorni); walk-in aperti in cassa creati su Table Flow (in attesa di /gestionale/walkin su Lovable); coda verso Table Flow con attesa crescente.
 - v0.9.1: conto separato per piatti (documenti.parte, incassa p_parte), scontrino coi piatti veri, coperti per commensale.
 - v0.9.2: Conto su schermi bassi: tasto "Incassa e stampa scontrino" sempre visibile, pannello che scorre, tastierino più basso.
+- v0.9.3: menu del sito guidato dalla cassa (articoli.sul_sito, etichette, traduzioni 7 lingue, nota, foto, gruppo, del_giorno); funzione pubblica "menu"; importati 265 articoli dal vecchio sito; interruttori Cassa/Sito nella lista articoli.

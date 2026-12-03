@@ -22,8 +22,23 @@ export interface ArticoloRiga {
   id: string; locale_id: string; categoria_id: string; nome: string; nome_breve: string | null;
   aliquota_iva_id: string; centro_produzione_id: string | null; allergeni: Allergene[];
   esaurito: boolean; ordine: number; attivo: boolean;
-  descrizione?: { it?: string } | null;
+  descrizione?: Record<string, string> | null;
+  /** Menu del sito (mooreafoodclub.it): compare se attivo e sul_sito. */
+  sul_sito?: boolean;
+  nome_i18n?: Record<string, string> | null;
+  nota?: Record<string, string> | null;
+  etichette?: EtichettaSito[];
+  profilo?: string[];
+  gruppo_sito?: string | null;
+  immagine_url?: string | null;
+  /** Piatto del giorno: sul sito solo in questa data (AAAA-MM-GG). */
+  del_giorno?: string | null;
 }
+export type EtichettaSito = 'top' | 'nuovo' | 'gf' | 'veg' | 'vegan' | 'abbattuto';
+export const ETICHETTE_SITO: Record<EtichettaSito, string> = {
+  top: 'TOP', nuovo: 'Novità', gf: 'Senza glutine su richiesta', veg: 'Vegetariano', vegan: 'Vegano', abbattuto: 'Abbattuto (*)',
+};
+export const LINGUE_SITO: Record<string, string> = { it: 'Italiano', en: 'English', fr: 'Français', es: 'Español', ru: 'Русский', pt: 'Português', da: 'Dansk' };
 export interface PrezzoRiga { listino_id: string; articolo_id: string; prezzo_cents: number }
 export interface VarianteRiga { id: string; locale_id: string; gruppo: string | null; nome: string; delta_cents: number }
 export interface ArticoloVarianteRiga { articolo_id: string; variante_id: string }
