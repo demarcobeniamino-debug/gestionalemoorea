@@ -1,3 +1,4 @@
+import { daRoma } from './ora';
 import { describe, it, expect } from 'vitest';
 import {
   euro, dividiAllaRomana, parseEuro, calcolaConto, aCapo, coppia, codificaTesto, renderEscPos, anteprima,
@@ -70,7 +71,7 @@ describe('Epson XML', () => {
     expect(descrizioneRt('Tiramisù')).toBe('Tiramisu');
   });
   it('annullo con riferimento al documento originale', () => {
-    const x = xmlAnnulloReso('VOID', { zNumero: 41, docNumero: 7, data: new Date(2026, 10, 25), matricola: '99MEX012345' }, { righe, pagamenti: [{ tipo: 'contanti', importoCents: 4000 }] }, { host: 'rt' });
+    const x = xmlAnnulloReso('VOID', { zNumero: 41, docNumero: 7, data: daRoma(2026, 11, 25), matricola: '99MEX012345' }, { righe, pagamenti: [{ tipo: 'contanti', importoCents: 4000 }] }, { host: 'rt' });
     expect(x).toContain('message="VOID 0041 0007 25112026 99MEX012345"');
   });
   it('legge la risposta', () => {
