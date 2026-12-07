@@ -259,6 +259,8 @@ export interface Impostazioni {
   promozioni?: Promozione[];
   menuFissi?: Record<string, MenuFisso>;
   abbinamenti?: Record<string, string[]>;
+  /** Sconti TheFork: percentuali proposte al conto e categorie che contano come cibo (bevande e coperto esclusi). */
+  theFork?: { percentuali: number[]; categorieIds: string[] };
   /** Regole dei gruppi di varianti, per nome del gruppo (es. "Gusti": obbligatoria, max 3). */
   gruppiVarianti?: Record<string, RegolaGruppo>;
   /** POS bancari del locale: collegati alla cassa (Protocollo 17) o usati a mano. */

@@ -2,7 +2,7 @@
 // menu fissi e abbinamenti consigliati. Tutto vive in locali.impostazioni.
 import { useMemo, useState } from 'react';
 import { Plus, Trash } from '@phosphor-icons/react';
-import { euro, type Impostazioni, type MetodoPagamento, type MenuFisso, type PosConfig, type Promozione } from '@gr/core';
+import { categorieCibo, euro, percentualiTheFork, type Impostazioni, type MetodoPagamento, type MenuFisso, type PosConfig, type Promozione } from '@gr/core';
 import { useApp, useAzione, useDati } from '../../dati/contesto';
 import { CampoEuro, CampoNumero, Cerca, Chip, Interruttore, Seleziona, Testo } from '../../ui/campi';
 import { Foglio, Pulsante } from '../../ui/primitivi';
@@ -81,6 +81,7 @@ export function Promozioni() {
   return (
     <Sezione titolo="Promozioni" sotto="Sconti automatici a orario (happy hour, pranzo di lavoro): in comanda il prezzo scende da solo e la cucina non vede niente."
       azioni={<Pulsante variante="primario" taglia="md" icona={<Plus size={18} weight="bold" aria-hidden />} onClick={() => setEditor(nuova())}>Nuova promozione</Pulsante>}>
+      <TheFork />
       <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
         {promo.length === 0 && <li className="p-6 text-center text-text-muted">Nessuna promozione. Esempio: cocktail −20% dalle 18 alle 20.</li>}
         {promo.map((p) => (
@@ -307,6 +308,36 @@ function PosLocale() {
           </div>
         </Foglio>
       )}
+    </section>
+  );
+}
+
+/** Sconti TheFork al conto: percentuali e categorie che contano come cibo. */
+function TheFork() {
+  const { imp, salva } = useImpostazioni();
+  const setup = useDati((d) => d.setup());
+  const perc = percentualiTheFork(setup);
+  const cat = categorieCibo(setup);
+  const [nuova, setNuova] = useState<number | null>(null);
+  const salvaTf = (c: { percentuali?: number[]; categorieIds?: string[] }) => void salva({ theFork: { percentuali: perc, categorieIds: cat, ...(imp.theFork ?? {}), ...c } }, 'TheFork aggiornato');
+  return (
+    <section className="mb-6 rounded-lg border border-border bg-surface p-4">
+      <h3 className="text-lg font-semibold">Sconti TheFork</h3>
+      <p className="mb-3 text-sm text-text-muted">Al conto compaiono i tasti “TheFork −20%”, “−30%”: lo sconto si calcola solo sul cibo; bevande e coperto restano a prezzo pieno.</p>
+      <p className="mb-1.5 text-sm font-semibold text-text-muted">Percentuali</p>
+      <div className="mb-4 flex flex-wrap items-end gap-2">
+        {perc.map((p) => (
+          <Chip key={p} attivo onClick={() => perc.length > 1 && salvaTf({ percentuali: perc.filter((x) => x !== p) })}>−{p}% ✕</Chip>
+        ))}
+        <div className="w-28"><CampoNumero etichetta="Aggiungi %" valore={nuova} onCambia={setNuova} min={1} /></div>
+        <Pulsante taglia="md" disabled={!nuova || nuova >= 100 || perc.includes(nuova)} onClick={() => { salvaTf({ percentuali: [...perc, nuova!].sort((a, b) => a - b) }); setNuova(null); }}>Aggiungi</Pulsante>
+      </div>
+      <p className="mb-1.5 text-sm font-semibold text-text-muted">Categorie scontate (cibo)</p>
+      <div className="flex flex-wrap gap-2">
+        {setup.categorie.map((c) => (
+          <Chip key={c.id} attivo={cat.includes(c.id)} onClick={() => salvaTf({ categorieIds: cat.includes(c.id) ? cat.filter((x) => x !== c.id) : [...cat, c.id] })}>{c.nome}</Chip>
+        ))}
+      </div>
     </section>
   );
 }

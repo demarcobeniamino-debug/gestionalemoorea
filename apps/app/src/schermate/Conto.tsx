@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bank, CheckCircle, CreditCard, HandHeart, Money, Percent, Ticket, Trash, Warning } from '@phosphor-icons/react';
 import { EliminaConto, Proforma } from './ChiudiSenzaIncasso';
 import { PannelloPagamento } from './Pagamento';
-import { type RigaComanda, nomeConto, restiSeparato, calcolaConto, dividiAllaRomana, euro, importoRiga, nomeCliente, type Cliente, type Documento, type Pagamento, type TipoPagamento } from '@gr/core';
+import { type RigaComanda, nomeConto, percentualiTheFork, scontoTheFork, totaleCibo, restiSeparato, calcolaConto, dividiAllaRomana, euro, importoRiga, nomeCliente, type Cliente, type Documento, type Pagamento, type TipoPagamento } from '@gr/core';
 import { nuovaChiave, useApp, useAzione, useDati } from '../dati/contesto';
 import { Testata } from '../ui/Testata';
 import { Foglio, Icona, Pulsante, Spinner, useConferma } from '../ui/primitivi';
@@ -163,6 +163,17 @@ export function Conto() {
                 className="premibile mt-3 flex h-touch items-center justify-center gap-2 rounded-md border border-border text-sm font-semibold">
                 <Percent size={18} weight="bold" aria-hidden />{sconto ? 'Togli lo sconto' : 'Sconto'}
               </button>
+            )}
+            {modoEff === 'unico' && !emessi.length && !sconto && totaleCibo(setup, righe) > 0 && (
+              <div className="mt-2 flex gap-2" role="group" aria-label="Sconto TheFork">
+                {percentualiTheFork(setup).map((p) => (
+                  <button key={p} type="button"
+                    onClick={() => setSconto({ cents: scontoTheFork(setup, righe, p), etichetta: `TheFork ${p}%`, da: `solo cibo (${euro(totaleCibo(setup, righe), false)}), bevande e coperto esclusi` })}
+                    className="premibile flex h-touch flex-1 items-center justify-center gap-1.5 rounded-md bg-[#00665c] text-sm font-bold text-white">
+                    TheFork −{p}%<span className="font-normal opacity-80 tabular-nums">−{euro(scontoTheFork(setup, righe, p), false)}</span>
+                  </button>
+                ))}
+              </div>
             )}
             {modoEff === 'unico' && !emessi.length && !sconto && cliente && cliente.scontoPct > 0 && (
               <button type="button" onClick={() => setSconto({ cents: Math.round((conto.totaleCents * cliente.scontoPct) / 100), etichetta: `${cliente.scontoPct}%`, da: `cliente ${nomeCliente(cliente)}` })}
