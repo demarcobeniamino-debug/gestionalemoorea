@@ -2,7 +2,7 @@
 // dei tavoli) e per le prossime due settimane. Si aggiorna da sola quando Table Flow cambia qualcosa.
 import { useEffect, useMemo, useState } from 'react';
 import { CaretLeft, CaretRight, ForkKnife, Phone, Sun, Moon, WarningCircle } from '@phosphor-icons/react';
-import type { Prenotazione } from '@gr/core';
+import { daRoma, inizioGiornoRoma, isoGiornoRoma, partiRoma, piuGiorniRoma, type Prenotazione } from '@gr/core';
 import { useApp, useDati } from '../dati/contesto';
 import { Testata } from '../ui/Testata';
 import { Foglio, Spinner } from '../ui/primitivi';
@@ -23,10 +23,11 @@ const BLOCCO: Record<Prenotazione['stato'], string> = {
   terminata: 'bg-surface-2 text-text-muted', mancata: 'bg-danger/30 text-text line-through', cancellata: 'hidden',
 };
 
-const inizioGiorno = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const piuGiorni = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+// Giorni e ore sempre in ora italiana (anche su un telefono all'estero).
+const inizioGiorno = (d: Date) => inizioGiornoRoma(d);
+const piuGiorni = (d: Date, n: number) => piuGiorniRoma(d, n);
 const ora = (iso: string) => new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-const pranzo = (iso: string) => new Date(iso).getHours() < 16;
+const pranzo = (iso: string) => partiRoma(iso).ore < 16;
 const nomeGiorno = (d: Date) => {
   const oggi = inizioGiorno(new Date());
   const diff = Math.round((d.getTime() - oggi.getTime()) / 864e5);
@@ -67,8 +68,8 @@ export function Prenotazioni() {
       <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
         <div className="flex items-center gap-1">
           <button type="button" aria-label="Giorno prima" onClick={() => setGiorno((g) => piuGiorni(g, -1))} className="premibile grid h-11 w-11 place-items-center rounded-md border border-border"><CaretLeft size={20} weight="bold" aria-hidden /></button>
-          <input type="date" aria-label="Scegli il giorno" value={`${giorno.getFullYear()}-${String(giorno.getMonth() + 1).padStart(2, '0')}-${String(giorno.getDate()).padStart(2, '0')}`}
-            onChange={(e) => { const [y, m, d] = e.target.value.split('-').map(Number); if (y) setGiorno(new Date(y, m - 1, d)); }}
+          <input type="date" aria-label="Scegli il giorno" value={isoGiornoRoma(giorno)}
+            onChange={(e) => { const [y, m, d] = e.target.value.split('-').map(Number); if (y) setGiorno(daRoma(y, m, d)); }}
             className="h-11 rounded-md border border-border-input bg-bg px-3 text-base text-text [color-scheme:dark]" />
           <button type="button" aria-label="Giorno dopo" onClick={() => setGiorno((g) => piuGiorni(g, 1))} className="premibile grid h-11 w-11 place-items-center rounded-md border border-border"><CaretRight size={20} weight="bold" aria-hidden /></button>
           <button type="button" onClick={() => setGiorno(inizioGiorno(new Date()))} className="premibile ml-1 h-11 rounded-md border border-border px-4 text-sm font-semibold">Oggi</button>
@@ -150,7 +151,7 @@ const FONTE: Record<string, string> = { web: 'Sito', thefork: 'TheFork', walkin:
 
 /** Mappa oraria: una riga per tavolo, i blocchi sono le prenotazioni (dall'ora d'arrivo alla fine prevista). */
 function Planning({ lista, tavoli, numeroTavolo, onScegli }: { lista: Prenotazione[]; tavoli: string[]; numeroTavolo: (p: Prenotazione) => string; onScegli: (p: Prenotazione) => void }) {
-  const ore = (iso: string) => { const d = new Date(iso); let h = d.getHours() + d.getMinutes() / 60; if (h < 5) h += 24; return h; };
+  const ore = (iso: string) => { const d = partiRoma(iso); let h = d.ore + d.minuti / 60; if (h < 5) h += 24; return h; };
   const minH = Math.min(12, Math.floor(Math.min(...lista.map((p) => ore(p.inizio)))));
   const maxH = Math.max(24, Math.ceil(Math.max(...lista.map((p) => ore(p.fine)))));
   const span = maxH - minH;

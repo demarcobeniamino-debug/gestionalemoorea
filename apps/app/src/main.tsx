@@ -1,3 +1,4 @@
+import './dati/orario';
 import { Prenotazioni } from './schermate/Prenotazioni';
 import React, { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';

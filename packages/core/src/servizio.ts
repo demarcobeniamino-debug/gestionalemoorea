@@ -1,3 +1,4 @@
+import { partiRoma } from './ora';
 // Regole di servizio legate alle impostazioni del locale: promozioni a orario (happy hour),
 // menu fissi con scelte, nome del conto (tavolo, banco, asporto), metodi di pagamento.
 import type { Articolo, Comanda, MetodoPagamento, Promozione, RigaComanda, TipoPagamento } from './types';
@@ -10,8 +11,9 @@ const minuti = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); r
 export function promoValida(p: Promozione, a: Articolo, quando: Date): boolean {
   if (!p.attiva) return false;
   if (!p.articoliIds.includes(a.id) && !p.categorieIds.includes(a.categoriaId)) return false;
-  if (p.giorni.length && !p.giorni.includes(quando.getDay())) return false;
-  const ora = quando.getHours() * 60 + quando.getMinutes();
+  const r = partiRoma(quando);
+  if (p.giorni.length && !p.giorni.includes(r.settimana)) return false;
+  const ora = r.ore * 60 + r.minuti;
   const da = minuti(p.dalle || '00:00'), a2 = minuti(p.alle || '24:00');
   return da <= a2 ? ora >= da && ora < a2 : ora >= da || ora < a2;
 }

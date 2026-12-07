@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle, Clock, FileText, Printer, Receipt, Vault, Warning, XCircle } from '@phosphor-icons/react';
 import { rifiutatiNoti, segnaRifiutatiControllati } from '../dati/rifiutati';
-import { avvisiRt, esportaCorrispettivi, euro, nomeConto, ponteVivo, type ChiusuraFiscale, type DatiPeriodo, type Documento, type Fattura, type PrintJob, type StatoLavoro } from '@gr/core';
+import { daRoma, isoGiornoRoma, partiRoma, avvisiRt, esportaCorrispettivi, euro, nomeConto, ponteVivo, type ChiusuraFiscale, type DatiPeriodo, type Documento, type Fattura, type PrintJob, type StatoLavoro } from '@gr/core';
 import { useApp, useAzione, useDati } from '../dati/contesto';
 import { scaricaFile } from './Fattura';
 import { Foglio, Pulsante, Spinner } from '../ui/primitivi';
@@ -312,7 +312,7 @@ function useOraLocale() {
 }
 
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const iso = (d: Date) => isoGiornoRoma(d);
 
 /** File per il commercialista: corrispettivi giorno per giorno (pagamenti, IVA, resi, annulli) e elenco dei documenti. */
 function Commercialista() {
@@ -321,9 +321,11 @@ function Commercialista() {
   const [scelta, setScelta] = useState<'questo' | 'scorso'>('scorso');
   const [inCorso, setInCorso] = useState(false);
   const oggi = new Date();
-  const inizio = scelta === 'questo' ? new Date(oggi.getFullYear(), oggi.getMonth(), 1) : new Date(oggi.getFullYear(), oggi.getMonth() - 1, 1);
-  const fine = scelta === 'questo' ? oggi : new Date(oggi.getFullYear(), oggi.getMonth(), 0);
-  const etichetta = `${MESI[inizio.getMonth()]} ${inizio.getFullYear()}`;
+  const r = partiRoma(oggi);
+  const inizio = scelta === 'questo' ? daRoma(r.anno, r.mese, 1, 12) : daRoma(r.anno, r.mese - 1, 1, 12);
+  const fine = scelta === 'questo' ? oggi : daRoma(r.anno, r.mese, 0, 12);
+  const ri = partiRoma(inizio);
+  const etichetta = `${MESI[ri.mese - 1]} ${ri.anno}`;
   const scarica = async (cosa: 'corrispettivi' | 'documenti') => {
     setInCorso(true);
     try {

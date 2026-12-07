@@ -5,6 +5,7 @@ import { CheckCircle, DownloadSimple, Plus, Printer, Warning } from '@phosphor-i
 import {
   calcolaFattura, controllaCedente, controllaIntestatario, euro, nomeCliente, nomeFileFattura, progressivoInvio, xmlFattura,
   type Cliente, type DatiFiscali, type Documento, type Fattura, type RigaTicket, type Ticket,
+  isoGiornoRoma,
 } from '@gr/core';
 import { nuovaChiave, useApp, useAzione, useDati } from '../dati/contesto';
 import { Foglio, Pulsante, Spinner } from '../ui/primitivi';
@@ -72,8 +73,7 @@ export function FoglioFattura({ documento, clienteIdIniziale, tavolo, onChiudi }
 
   const emetti = () => void esegui(async () => {
     if (!cliente) throw new Error('Scegli il cliente');
-    const oggi = new Date();
-    const dataIso = `${oggi.getFullYear()}-${String(oggi.getMonth() + 1).padStart(2, '0')}-${String(oggi.getDate()).padStart(2, '0')}`;
+    const dataIso = isoGiornoRoma();
     const progressivo = progressivoInvio();
     const xml = xmlFattura({ cedente: ced as DatiFiscali, cliente, data: dataIso, calcolo, progressivo, riferimento, pagamento });
     const f = await db.emettiFattura({ clienteId: cliente.id, documentoId: docs.length === 1 ? docs[0].id : undefined, comandaId: docs.length === 1 ? docs[0].comandaId || undefined : undefined, data: dataIso, calcolo, xml, progressivo, intestatario: nomeCliente(cliente) }, nuovaChiave(), operatore ?? undefined);

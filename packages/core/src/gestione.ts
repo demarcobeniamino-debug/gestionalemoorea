@@ -1,3 +1,4 @@
+import { isoGiornoRoma } from './ora';
 // Pannello Gestione: articoli e menu, sale e tavoli, magazzino.
 // Le righe hanno la stessa forma delle tabelle del database (snake_case), così
 // l'archivio in memoria (demo) e quello su Supabase si scambiano senza traduzioni.
@@ -258,7 +259,7 @@ export function magazzinoDemo(t: Tabelle): Tabelle {
 // ------------------------------------------------------------------ archivio in memoria (demo e test)
 
 const nuovoId = () => (globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36));
-const oggi = () => new Date().toISOString().slice(0, 10);
+const oggi = () => isoGiornoRoma();
 
 export class MemoriaArchivio implements Archivio {
   private t: Tabelle;

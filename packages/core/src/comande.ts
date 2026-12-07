@@ -1,3 +1,4 @@
+import { oraRoma } from './ora';
 // Costruzione dei ticket: comanda per centro di produzione e preconto.
 import type { Ticket, RigaTicket } from './ticket';
 import type { RigaComanda, Comanda, Allergene, Cents } from './types';
@@ -8,10 +9,7 @@ import { euro } from './money';
 /** Intestazione della portata sul ticket: parole semplici, senza simboli che le stampanti non hanno. */
 const titoloPortata = (p: number) => (p === 0 ? 'BEVANDE' : p === 9 ? 'DESSERT' : `PORTATA ${p}`);
 
-const ora = (iso: string) => {
-  const d = new Date(iso);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
+const ora = (iso: string) => oraRoma(iso);
 
 export interface DatiTicketComanda {
   centro: string;                    // "CUCINA", "BAR"

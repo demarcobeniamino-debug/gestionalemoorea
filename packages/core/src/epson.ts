@@ -1,3 +1,4 @@
+import { daRoma, partiRoma } from './ora';
 // Epson RT (FP-81 II RT / FP-90 III RT): Fiscal ePOS-Print XML via fpmate.cgi.
 // Sintassi dalla "ePOS Fiscal Print Solution Development Guide" (Epson, pubblica).
 // Punti da confermare al collaudo sul registratore del Moorea sono marcati COLLAUDO.
@@ -92,9 +93,10 @@ export function xmlAnnulloReso(
   originale: { zNumero: number; docNumero: number; data: Date; matricola: string },
   d: DocumentoRt, o: OpzioniEpson,
 ): string {
-  const dd = String(originale.data.getDate()).padStart(2, '0');
-  const mm = String(originale.data.getMonth() + 1).padStart(2, '0');
-  const msg = `${tipo} ${String(originale.zNumero).padStart(4, '0')} ${String(originale.docNumero).padStart(4, '0')} ${dd}${mm}${originale.data.getFullYear()} ${originale.matricola}`;
+  const od = partiRoma(originale.data);
+  const dd = String(od.giorno).padStart(2, '0');
+  const mm = String(od.mese).padStart(2, '0');
+  const msg = `${tipo} ${String(originale.zNumero).padStart(4, '0')} ${String(originale.docNumero).padStart(4, '0')} ${dd}${mm}${od.anno} ${originale.matricola}`;
   const base = xmlDocumentoCommerciale(d, o);
   const op = esc(o.operatore ?? '1');
   return base.replace('<printerFiscalReceipt>', `<printerFiscalReceipt>\n<printRecMessage operator="${op}" messageType="4" message="${esc(msg)}" />`);
@@ -155,8 +157,10 @@ export const xmlApriCassetto = (o: OpzioniEpson) =>
 export const xmlStato = (tipo: 0 | 1) => busta(`<printerCommand>\n<queryPrinterStatus operator="1" statusType="${tipo}" />\n</printerCommand>`);
 export const xmlLeggiData = () => busta(`<printerCommand>\n<getDate operator="1" />\n</printerCommand>`);
 /** Si può solo a giornata chiusa (dopo la Z, prima del primo scontrino). Niente secondi. */
-export const xmlImpostaData = (d: Date) =>
-  busta(`<printerCommand>\n<setDate operator="1" day="${d.getDate()}" month="${d.getMonth() + 1}" year="${d.getFullYear()}" hour="${d.getHours()}" minute="${d.getMinutes()}" />\n</printerCommand>`);
+export const xmlImpostaData = (d: Date) => {
+  const r = partiRoma(d); // l'orologio dell'RT è in ora italiana
+  return busta(`<printerCommand>\n<setDate operator="1" day="${r.giorno}" month="${r.mese}" year="${r.anno}" hour="${r.ore}" minute="${r.minuti}" />\n</printerCommand>`);
+};
 
 export interface StatoRt {
   /** Cifre del codice stato a 5 posizioni (comando 1-074). */
@@ -207,7 +211,7 @@ export function leggiStato(xml: string, prima: StatoRt = { letto: new Date().toI
   const g = ['year', 'month', 'day', 'hour', 'minute'].map((n) => num(campo(xml, n)));
   if (g.every((x) => x !== undefined)) {
     const [y, mo, d, h, mi] = g as number[];
-    s.orologio = new Date(y < 100 ? 2000 + y : y, mo - 1, d, h, mi).toISOString();
+    s.orologio = daRoma(y < 100 ? 2000 + y : y, mo, d, h, mi).toISOString();
   }
   return s;
 }

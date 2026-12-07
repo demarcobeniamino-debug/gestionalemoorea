@@ -1,3 +1,4 @@
+import { isoGiornoRoma, partiRoma } from './ora';
 // Numeri della giornata (o di un periodo): incassi, coperti, conti, cosa si vende, chi vende.
 // Servono alla schermata "Cassa e statistiche" e ai totali salvati con la chiusura fiscale.
 import type { Comanda, Documento, RigaComanda, TipoPagamento } from './types';
@@ -42,8 +43,7 @@ export interface Riepilogo {
 
 export const giornoDiServizio = (iso: string) => {
   // Giornata di servizio: le 01:30 appartengono alla sera prima (cambio alle 05:00, ora locale).
-  const d = new Date(new Date(iso).getTime() - 5 * 3600_000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return isoGiornoRoma(new Date(new Date(iso).getTime() - 5 * 3600_000));
 };
 
 export function riepilogo(d: DatiPeriodo, s: Setup): Riepilogo {
@@ -105,7 +105,7 @@ export function riepilogo(d: DatiPeriodo, s: Setup): Riepilogo {
   const perOra = new Map<number, number>();
   const perGiorno = new Map<string, { incassoCents: number; coperti: number }>();
   for (const doc of validi) {
-    const h = new Date(doc.createdAt).getHours();
+    const h = partiRoma(doc.createdAt).ore;
     perOra.set(h, (perOra.get(h) ?? 0) + doc.totaleCents);
     const g = perGiorno.get(giornoDiServizio(doc.createdAt)) ?? { incassoCents: 0, coperti: 0 };
     g.incassoCents += doc.totaleCents;
