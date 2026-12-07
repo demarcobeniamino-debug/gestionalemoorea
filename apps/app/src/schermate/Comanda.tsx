@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { ArrowsLeftRight, BellRinging, ChatCircleText, Check, Lightning, Minus, Pause, PencilSimpleLine, Plus, Prohibit, Star, UserCircle, Warning } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowsLeftRight, BellRinging, ChatCircleText, Check, Lightning, Minus, Pause, PencilSimpleLine, Plus, Prohibit, Star, Trash, UserCircle, Warning } from '@phosphor-icons/react';
 import {
-  nomeConto, menuFisso,
+  nomeConto, menuFisso, gruppiScelta, richiedeScelta, sceltaMancante, tocca,
   ALLERGENI_ETICHETTA, calcolaConto, euro, importoRiga, nomeCliente, nomePortata,
   type Allergene, type Articolo, type Cliente, type RigaComanda, type RigaVariante, type VoceLibera,
 } from '@gr/core';
@@ -58,6 +58,10 @@ export function ComandaSchermata() {
   const [azioniAperte, setAzioniAperte] = useState(false);
   const [riepilogoMobile, setRiepilogoMobile] = useState(false);
   const [ultima, setUltima] = useState<string | null>(null);
+  /** Ultimo piatto toccato: per "Annulla" se il cliente ci ripensa o il tocco era sbagliato. */
+  const [annulla, setAnnulla] = useState<{ id: string; quantita: number; nome: string } | null>(null);
+  useEffect(() => { if (!annulla) return; const t = setTimeout(() => setAnnulla(null), 8000); return () => clearTimeout(t); }, [annulla]);
+  const [rigaNuova, setRigaNuova] = useState<RigaComanda | null>(null);
   const [menuAperto, setMenuAperto] = useState<Articolo | null>(null);
   /** Abbinamenti consigliati per l'ultimo piatto aggiunto (si chiudono da soli o toccandone uno). */
   const [consigli, setConsigli] = useState<{ per: string; articoli: Articolo[] } | null>(null);
@@ -88,10 +92,22 @@ export function ComandaSchermata() {
 
   const aggiungi = (a: Articolo, extra: { varianti?: RigaVariante[]; note?: string; posto?: number } = {}) => {
     if (menuFisso(setup, a.id)) { setMenuAperto(a); return; }
+    // Gelato, cottura…: prima si sceglie, poi entra in comanda.
+    if (!extra.varianti && richiedeScelta(setup, a)) { setVarianti(a); return; }
     const abb = (setup.impostazioni?.abbinamenti?.[a.id] ?? []).map((id) => setup.articoli.find((x) => x.id === id)).filter((x): x is Articolo => !!x && !x.esaurito);
     setConsigli(abb.length ? { per: a.nome, articoli: abb } : null);
     const quantita = molt; setMolt(1); contaUso(a.id);
-    void esegui(async () => { const r = await db.aggiungiRiga(comanda.id, { articoloId: a.id, portata: portataEffettiva(a), quantita, ...extra }); setUltima(r.id); });
+    void esegui(async () => {
+      const r = await db.aggiungiRiga(comanda.id, { articoloId: a.id, portata: portataEffettiva(a), quantita, ...extra });
+      setUltima(r.id); setAnnulla({ id: r.id, quantita, nome: a.nome });
+    });
+  };
+  const annullaUltimo = () => {
+    if (!annulla) return;
+    const r = righe.find((x) => x.id === annulla.id);
+    setAnnulla(null);
+    if (!r || r.stato !== 'da_inviare') return;
+    void esegui(() => db.cambiaQuantita(r.id, r.quantita - annulla.quantita), `${annulla.nome} tolto`);
   };
   const aggiungiLibera = (v: VoceLibera, extra: { portata: number; quantita: number; note?: string }) => {
     setLiberaAperta(false);
@@ -164,16 +180,16 @@ export function ComandaSchermata() {
                         <span className="flex flex-none items-center gap-0.5 pt-0.5" role="group" aria-label={`Quantità di ${r.descrizione}`}>
                           <button type="button" aria-label={r.quantita > 1 ? `Uno in meno: ${r.descrizione}` : `Togli ${r.descrizione}`}
                             onClick={() => void esegui(() => db.cambiaQuantita(r.id, r.quantita - 1))}
-                            className="premibile grid h-9 w-9 place-items-center rounded-md bg-surface-2 text-text">{r.quantita > 1 ? <Minus size={16} weight="bold" aria-hidden /> : <Prohibit size={16} weight="bold" aria-hidden />}</button>
+                            className={`premibile grid h-11 w-11 place-items-center rounded-md ${r.quantita > 1 ? 'bg-surface-2 text-text' : 'bg-[color-mix(in_srgb,var(--c-danger)_18%,transparent)] text-danger'}`}>{r.quantita > 1 ? <Minus size={18} weight="bold" aria-hidden /> : <Trash size={18} weight="bold" aria-hidden />}</button>
                           <button type="button" aria-label={`Uno in più: ${r.descrizione}`}
                             onClick={() => void esegui(() => db.cambiaQuantita(r.id, r.quantita + 1))}
-                            className="premibile grid h-9 w-9 place-items-center rounded-md bg-surface-2 text-text"><Plus size={16} weight="bold" aria-hidden /></button>
+                            className="premibile grid h-11 w-11 place-items-center rounded-md bg-surface-2 text-text"><Plus size={18} weight="bold" aria-hidden /></button>
                         </span>
                       )}
-                      <button type="button" disabled={daInv}
-                        onClick={() => r.stato !== 'stornata' && setStorno(r)}
-                        aria-label={`${r.quantita} ${r.descrizione}, ${euro(importoRiga(r))}${daInv ? ', da inviare' : '. Tocca per stornare'}`}
-                        className={`premibile min-w-0 flex-1 w-full rounded-md disabled:cursor-default px-2 py-1.5 text-left text-[15px] tabular-nums ${daInv ? 'bg-[color-mix(in_srgb,var(--c-accent)_12%,transparent)]' : 'text-text-muted'} ${r.id === ultima ? 'riga-nuova' : ''}`}>
+                      <button type="button"
+                        onClick={() => daInv ? setRigaNuova(r) : r.stato !== 'stornata' && setStorno(r)}
+                        aria-label={`${r.quantita} ${r.descrizione}, ${euro(importoRiga(r))}${daInv ? ', da inviare. Tocca per cambiare o togliere' : '. Tocca per stornare'}`}
+                        className={`premibile min-w-0 flex-1 w-full rounded-md px-2 py-1.5 text-left text-[15px] tabular-nums ${daInv ? 'bg-[color-mix(in_srgb,var(--c-accent)_12%,transparent)]' : 'text-text-muted'} ${r.id === ultima ? 'riga-nuova' : ''}`}>
                         <span className={`flex justify-between gap-2 ${r.stato === 'stornata' ? 'line-through' : ''}`}>
                           <span className={daInv ? 'font-semibold text-text' : ''}>{r.quantita} × {r.descrizione}{r.articoloId === null && <PencilSimpleLine size={13} weight="bold" aria-label="voce libera" className="ml-1 inline align-[-1px] text-text-muted" />}</span>
                           <span>{euro(importoRiga(r), false)}</span>
@@ -254,6 +270,14 @@ export function ComandaSchermata() {
         </nav>
 
         <main className="relative flex min-w-0 flex-1 flex-col">
+          {annulla && !consigli && (
+            <div role="status" className="absolute inset-x-3 bottom-3 z-10 flex items-center gap-3 rounded-lg bg-surface-2 py-2 pl-4 pr-2 shadow-card ring-1 ring-border">
+              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{annulla.quantita > 1 ? `${annulla.quantita} × ` : ''}{annulla.nome} aggiunto</span>
+              <button type="button" onClick={annullaUltimo}
+                className="premibile flex h-11 flex-none items-center gap-1.5 rounded-md bg-warning px-4 text-[15px] font-bold text-on-warning">
+                <ArrowCounterClockwise size={18} weight="bold" aria-hidden />Annulla</button>
+            </div>
+          )}
           {consigli && (
             <div role="status" className="absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 p-3 shadow-card ring-1 ring-accent">
               <span className="text-sm font-semibold text-text-muted">Con {consigli.per}:</span>
@@ -320,6 +344,7 @@ export function ComandaSchermata() {
                   <span className="flex items-center justify-between gap-2 text-sm tabular-nums">
                     <span className={`font-medium text-text-muted ${a.esaurito ? 'line-through' : ''}`}>{euro(a.prezzoCents)}</span>
                     {a.esaurito ? <span className="font-bold text-danger">Esaurito</span>
+                      : richiedeScelta(setup, a) ? <span className="text-xs font-semibold text-accent">scegli</span>
                       : a.variantiIds.length ? <span className="text-xs font-semibold text-accent">varianti</span> : null}
                   </span>
                 </button>
@@ -356,6 +381,7 @@ export function ComandaSchermata() {
       <FoglioVarianti articolo={varianti} onChiudi={() => setVarianti(null)} onConferma={(a, extra) => { aggiungi(a, extra); setVarianti(null); }} />
 
       <FoglioRigaInviata riga={storno} onChiudi={() => setStorno(null)} conferma={conferma.chiedi} />
+      <FoglioRigaNuova riga={rigaNuova ? righe.find((x) => x.id === rigaNuova.id) ?? null : null} onChiudi={() => setRigaNuova(null)} />
 
       <AzioniTavolo comanda={comanda} aperto={azioniAperte} onChiudi={() => setAzioniAperte(false)} />
       <FoglioVoceLibera aperto={liberaAperta} portataIniziale={portata} descrizioneIniziale={cerca.trim()} onChiudi={() => setLiberaAperta(false)} onAggiungi={aggiungiLibera} />
@@ -378,7 +404,9 @@ function FoglioVarianti({ articolo, onChiudi, onConferma }: {
   const [scelte, setScelte] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [posto, setPosto] = useState<number | undefined>();
-  const varianti = articolo ? setup.varianti.filter((v) => articolo.variantiIds.includes(v.id)) : [];
+  const gruppi = articolo ? gruppiScelta(setup, articolo) : [];
+  const varianti = gruppi.flatMap((g) => g.varianti);
+  const mancano = sceltaMancante(gruppi, scelte);
   const reset = () => { setScelte([]); setNote(''); setPosto(undefined); };
   const extra = varianti.filter((v) => scelte.includes(v.id)).reduce((s, v) => s + v.deltaCents, 0);
   return (
@@ -393,22 +421,29 @@ function FoglioVarianti({ articolo, onChiudi, onConferma }: {
           )}
         </div>
       )}
-      {varianti.length > 0 && (
-        <fieldset className="mb-5">
-          <legend className="mb-2 text-sm font-semibold text-text-muted">Varianti</legend>
-          <div className="flex flex-wrap gap-2">
-            {varianti.map((v) => {
-              const on = scelte.includes(v.id);
-              return (
-                <button key={v.id} type="button" aria-pressed={on} onClick={() => setScelte((s) => on ? s.filter((x) => x !== v.id) : [...s, v.id])}
-                  className={`premibile h-touch rounded-pill px-4 text-sm font-bold ${on ? 'bg-accent text-on-accent' : 'border border-border bg-bg'}`}>
-                  {v.nome}{v.deltaCents ? ` ${euro(v.deltaCents, false)}` : ''}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-      )}
+      {gruppi.map((g) => {
+        const n = g.varianti.filter((v) => scelte.includes(v.id)).length;
+        return (
+          <fieldset key={g.nome} className="mb-5">
+            <legend className="mb-2 flex w-full items-baseline gap-2 text-sm font-semibold text-text-muted">
+              <span className={g.obbligatoria ? 'text-text' : ''}>{g.nome}</span>
+              {g.obbligatoria && <span className={`text-xs font-bold ${n ? 'text-success' : 'text-warning'}`}>{g.max === 1 ? 'scegli 1' : g.max ? `scegli fino a ${g.max}` : 'scegli almeno 1'}{n ? ` · ${n} scelti` : ''}</span>}
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {g.varianti.map((v) => {
+                const on = scelte.includes(v.id);
+                const pieno = !on && !!g.max && g.max > 1 && n >= g.max;
+                return (
+                  <button key={v.id} type="button" aria-pressed={on} disabled={pieno} onClick={() => setScelte((s) => tocca(gruppi, s, v.id))}
+                    className={`premibile h-touch rounded-pill px-4 text-sm font-bold disabled:opacity-40 ${on ? 'bg-accent text-on-accent' : 'border border-border bg-bg'}`}>
+                    {v.nome}{v.deltaCents ? ` ${euro(v.deltaCents, false)}` : ''}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        );
+      })}
       <fieldset className="mb-5">
         <legend className="mb-2 text-sm font-semibold text-text-muted">Per chi (posto)</legend>
         <div className="flex flex-wrap gap-2">
@@ -426,7 +461,7 @@ function FoglioVarianti({ articolo, onChiudi, onConferma }: {
         if (!articolo) return;
         onConferma(articolo, { varianti: varianti.filter((v) => scelte.includes(v.id)).map((v) => ({ nome: v.nome, deltaCents: v.deltaCents })), note: note.trim() || undefined, posto });
         reset();
-      }} disabled={articolo?.esaurito}>Aggiungi{articolo ? ` · ${euro(articolo.prezzoCents + extra)}` : ''}</Pulsante>
+      }} disabled={articolo?.esaurito || mancano.length > 0}>{mancano.length ? `Scegli ${mancano[0].nome.toLowerCase()}` : `Aggiungi${articolo ? ` · ${euro(articolo.prezzoCents + extra)}` : ''}`}</Pulsante>
       {articolo && (
         <button type="button" onClick={() => void esegui(async () => { await db.impostaEsaurito(articolo.id, !articolo.esaurito); reset(); onChiudi(); },
           articolo.esaurito ? `${articolo.nome} di nuovo disponibile` : `${articolo.nome} segnato come finito su tutti i dispositivi`)}
@@ -540,6 +575,37 @@ export function FoglioRigaInviata({ riga, onChiudi, conferma }: { riga: RigaComa
           ))}
         </div>
       </section>
+    </Foglio>
+  );
+}
+
+/** Riga non ancora inviata: si cambia la quantità o si toglie, senza storni né ticket. */
+function FoglioRigaNuova({ riga, onChiudi }: { riga: RigaComanda | null; onChiudi: () => void }) {
+  const { db } = useApp();
+  const { esegui } = useAzione();
+  return (
+    <Foglio aperto={!!riga} onChiudi={onChiudi} titolo={riga ? riga.descrizione : ''}>
+      {riga && (
+        <div className="flex flex-col gap-5">
+          {(riga.varianti.length > 0 || riga.note) && (
+            <p className="rounded-md bg-bg p-3 text-[15px] text-text-muted">{[...riga.varianti.map((v) => v.nome), riga.note].filter(Boolean).join(' · ')}</p>
+          )}
+          <div className="flex items-center justify-center gap-5" role="group" aria-label="Quantità">
+            <button type="button" aria-label="Uno in meno" disabled={riga.quantita <= 1}
+              onClick={() => void esegui(() => db.cambiaQuantita(riga.id, riga.quantita - 1))}
+              className="premibile grid h-14 w-14 place-items-center rounded-md bg-surface-2 text-2xl font-bold disabled:opacity-40"><Minus size={22} weight="bold" aria-hidden /></button>
+            <span className="min-w-12 text-center text-[32px] font-bold tabular-nums">{riga.quantita}</span>
+            <button type="button" aria-label="Uno in più"
+              onClick={() => void esegui(() => db.cambiaQuantita(riga.id, riga.quantita + 1))}
+              className="premibile grid h-14 w-14 place-items-center rounded-md bg-surface-2 text-2xl font-bold"><Plus size={22} weight="bold" aria-hidden /></button>
+          </div>
+          <Pulsante variante="pericolo" taglia="xl" className="w-full" icona={<Trash size={20} weight="bold" aria-hidden />}
+            onClick={() => void esegui(async () => { await db.cambiaQuantita(riga.id, 0); onChiudi(); }, `${riga.descrizione} tolto`)}>
+            Togli dalla comanda
+          </Pulsante>
+          <Pulsante taglia="lg" className="w-full" onClick={onChiudi}>Fatto</Pulsante>
+        </div>
+      )}
     </Foglio>
   );
 }

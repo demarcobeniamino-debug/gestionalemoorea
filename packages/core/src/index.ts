@@ -16,3 +16,4 @@ export * from './servizio';
 export * from './esporta';
 export * from './offline';
 export * from './pos17';
+export * from './scelte';

@@ -249,6 +249,8 @@ export interface Promozione {
   /** 0 = domenica … 6 = sabato; vuoto = tutti i giorni. */
   giorni: number[]; dalle: string; alle: string;
 }
+/** Gruppo di varianti con scelta obbligatoria: toccando il piatto si apre la scelta. max: quante al massimo (vuoto = senza limite). */
+export interface RegolaGruppo { obbligatoria?: boolean; max?: number }
 export interface GruppoMenu { nome: string; articoliIds: string[]; scelte: number; portata: number }
 export interface MenuFisso { gruppi: GruppoMenu[] }
 export interface Impostazioni {
@@ -257,6 +259,8 @@ export interface Impostazioni {
   promozioni?: Promozione[];
   menuFissi?: Record<string, MenuFisso>;
   abbinamenti?: Record<string, string[]>;
+  /** Regole dei gruppi di varianti, per nome del gruppo (es. "Gusti": obbligatoria, max 3). */
+  gruppiVarianti?: Record<string, RegolaGruppo>;
   /** POS bancari del locale: collegati alla cassa (Protocollo 17) o usati a mano. */
   pos?: import('./pos17').PosConfig[];
 }

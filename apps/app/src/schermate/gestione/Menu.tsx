@@ -1,9 +1,10 @@
 // Categorie (colore, reparto, portata) e varianti (cotture, aggiunte, senza).
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus } from '@phosphor-icons/react';
-import { euro, testoSu, type CategoriaRiga, type VarianteRiga } from '@gr/core';
+import { euro, testoSu, type CategoriaRiga, type Impostazioni, type VarianteRiga } from '@gr/core';
+import { useApp, useAzione, useDati } from '../../dati/contesto';
 import { Foglio, Pulsante, useConferma } from '../../ui/primitivi';
-import { CampoEuro, Seleziona, Testo } from '../../ui/campi';
+import { CampoEuro, Interruttore, Seleziona, Testo } from '../../ui/campi';
 import { Sezione, useSalva, useTabelle, Vuoto } from './Layout';
 
 // Tavolozza delle categorie: tinte leggibili sul tema scuro, distinte tra loro.
@@ -109,13 +110,16 @@ export function Varianti() {
   const [aperta, setAperta] = useState<VarianteRiga | 'nuova' | null>(null);
   const gruppi = [...new Set(t.varianti.map((v) => v.gruppo ?? 'Altre'))].sort();
   return (
-    <Sezione titolo="Varianti" sotto="Cotture, aggiunte e “senza” che il cameriere aggiunge al piatto"
+    <Sezione titolo="Varianti" sotto="Cotture, gusti, aggiunte e “senza”. Un gruppo con “Scelta obbligatoria” (es. Gusti del gelato) si apre da solo quando il cameriere tocca il piatto."
       azioni={<Pulsante variante="primario" taglia="md" icona={piu} onClick={() => setAperta('nuova')}>Nuova variante</Pulsante>}>
       {!t.varianti.length ? <Vuoto titolo="Nessuna variante" testo="Per esempio: “ben cotta”, “+ burrata 3 €”, “senza cipolla”." /> : (
         <div className="flex flex-col gap-5">
           {gruppi.map((g) => (
             <section key={g}>
-              <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-text-muted">{g}</h3>
+              <div className="mb-2 flex flex-wrap items-center gap-3">
+                <h3 className="flex-1 text-sm font-semibold uppercase tracking-wide text-text-muted">{g}</h3>
+                <RegolaGruppo gruppo={g} />
+              </div>
               <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
                 {t.varianti.filter((v) => (v.gruppo ?? 'Altre') === g).map((v) => {
                   const n = t.articolo_varianti.filter((x) => x.variante_id === v.id).length;
@@ -175,5 +179,26 @@ function EditorVariante({ variante, gruppi, onChiudi }: { variante: VarianteRiga
       </div>
       {ui}
     </Foglio>
+  );
+}
+
+/** Regola di un gruppo: scelta obbligatoria e quante al massimo. Vive in locali.impostazioni.gruppiVarianti. */
+function RegolaGruppo({ gruppo }: { gruppo: string }) {
+  const { db } = useApp();
+  const { esegui } = useAzione();
+  const imp = useDati((d) => d.setup().impostazioni ?? {}) as Impostazioni;
+  const r = imp.gruppiVarianti?.[gruppo] ?? {};
+  const salva = (nuova: { obbligatoria?: boolean; max?: number }) => void esegui(
+    () => db.salvaImpostazioni({ ...imp, gruppiVarianti: { ...(imp.gruppiVarianti ?? {}), [gruppo]: { ...r, ...nuova } } }), `Gruppo “${gruppo}” aggiornato`);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="w-60"><Interruttore etichetta="Scelta obbligatoria" attivo={!!r.obbligatoria} onCambia={(v) => salva({ obbligatoria: v })} /></div>
+      {r.obbligatoria && (
+        <div className="w-44">
+          <Seleziona etichetta="Quante al massimo" value={String(r.max ?? 0)} onChange={(e) => salva({ max: Number(e.target.value) || undefined })}
+            opzioni={[{ valore: '1', testo: '1 sola' }, ...[2, 3, 4, 5].map((n) => ({ valore: String(n), testo: `Fino a ${n}` })), { valore: '0', testo: 'Senza limite' }]} />
+        </div>
+      )}
+    </div>
   );
 }
