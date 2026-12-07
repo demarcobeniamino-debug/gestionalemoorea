@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { CheckCircle, MagnifyingGlass, Plus, Printer, Receipt, WifiHigh } from '@phosphor-icons/react';
 import {
-  CODE_PAGE, anteprima, byteProvaCaratteri, profiloDa, renderEscPos, soloStampanti, ticketProva, urlFpMate, xmlStampaNonFiscale,
-  type Profilo, type StampanteRiga, type Tabelle, type Trovata,
+  CODE_PAGE, anteprima, byteProvaCaratteri, byteProvaSuono, SUONI, profiloDa, renderEscPos, soloStampanti, ticketProva, urlFpMate, xmlStampaNonFiscale,
+  type Profilo, type SuonoStampante, type StampanteRiga, type Tabelle, type Trovata,
 } from '@gr/core';
 import { useApp } from '../../dati/contesto';
 import { cercaStampanti, cercaStampantiDemo, creaTrasporto, inTauri } from '../../dati/trasporto';
@@ -24,17 +24,17 @@ const reparti = (t: Tabelle, id: string) => t.centri_produzione.filter((c) => c.
 function useProva() {
   const { modalita, simulato, toast } = useApp();
   const possibile = inTauri() || modalita === 'demo';
-  const prova = async (s: StampanteRiga, cosa: 'normale' | 'caratteri', t: Tabelle) => {
+  const prova = async (s: StampanteRiga, cosa: 'normale' | 'caratteri' | 'suono', t: Tabelle) => {
     const trasporto = simulato ?? creaTrasporto().trasporto;
     try {
       if (s.tipo === 'comande_escpos') {
-        const dati = cosa === 'caratteri' ? byteProvaCaratteri(s.colonne)
+        const dati = cosa === 'suono' ? byteProvaSuono(s.suono ?? 'bip') : cosa === 'caratteri' ? byteProvaCaratteri(s.colonne)
           : renderEscPos(ticketProva({ nome: s.nome, host: s.host, porta: s.porta, colonne: s.colonne, reparti: reparti(t, s.id) }), { colonne: s.colonne, codePage: s.codepage });
         await trasporto.inviaTcp(s.host, s.porta, dati, 5000);
       } else if (s.tipo === 'rt_epson_xml') {
         await trasporto.postXml(urlFpMate({ host: s.host }), xmlStampaNonFiscale(['PROVA STAMPA (non fiscale)', s.nome, `${s.host}`, new Date().toLocaleString('it-IT')]), 10000);
       } else throw new Error('Questo registratore non è ancora gestito dalla cassa.');
-      toast({ tipo: 'ok', testo: modalita === 'demo' && !inTauri() ? `Demo: prova inviata a ${s.nome}` : `Prova inviata a ${s.nome}: controlla la carta` });
+      toast({ tipo: 'ok', testo: modalita === 'demo' && !inTauri() ? `Demo: prova inviata a ${s.nome}` : cosa === 'suono' ? `Prova suono inviata a ${s.nome}: ascolta se suona` : `Prova inviata a ${s.nome}: controlla la carta` });
     } catch (e) {
       toast({ tipo: 'errore', testo: `${s.nome} non risponde (${s.host}): è accesa e nella stessa rete? ${(e as Error).message}` });
     }
@@ -243,6 +243,7 @@ function EditorStampante({ iniziale, onChiudi }: { iniziale: StampanteRiga | Par
   const [porta, setPorta] = useState<number | null>(iniziale.porta ?? 9100);
   const [colonne, setColonne] = useState(String(iniziale.colonne ?? 48));
   const [codepage, setCodepage] = useState(String(iniziale.codepage ?? 19));
+  const [suono, setSuono] = useState<SuonoStampante>(iniziale.suono ?? 'nessuno');
   const [matricola, setMatricola] = useState(iniziale.matricola_rt ?? '');
   const [attiva, setAttiva] = useState(iniziale.attiva ?? true);
   const [errIp, setErrIp] = useState<string | null>(null);
@@ -251,7 +252,7 @@ function EditorStampante({ iniziale, onChiudi }: { iniziale: StampanteRiga | Par
   const bozza = (): StampanteRiga => ({
     id: esistente?.id ?? 'bozza', locale_id: t.locale.id, nome: nome.trim() || 'Stampante', tipo, host: pulisciIp(host), porta: porta ?? (tipo === 'comande_escpos' ? 9100 : 80),
     colonne: Number(colonne) as 32 | 42 | 48, codepage: Number(codepage), matricola_rt: tipo === 'comande_escpos' ? null : matricola.trim(),
-    per_preconto: iniziale.per_preconto ?? false, attiva, modello: iniziale.modello ?? null,
+    per_preconto: iniziale.per_preconto ?? false, attiva, modello: iniziale.modello ?? null, suono: tipo === 'comande_escpos' ? suono : 'nessuno',
   });
   const anteprimaRighe = anteprima(ticketProva({ nome: nome || 'Stampante', host: host || '—', porta: porta ?? 9100, colonne: Number(colonne), reparti: esistente ? reparti(t, esistente.id) : [] }), Number(colonne));
 
@@ -263,7 +264,7 @@ function EditorStampante({ iniziale, onChiudi }: { iniziale: StampanteRiga | Par
     onChiudi();
   }, esistente ? 'Stampante aggiornata' : 'Stampante aggiunta');
 
-  const provaCon = async (cosa: 'normale' | 'caratteri') => {
+  const provaCon = async (cosa: 'normale' | 'caratteri' | 'suono') => {
     if (!ipValido(host.trim())) { setErrIp('Scrivi un indirizzo come 192.168.1.50'); return; }
     setInProva(cosa); await prova(bozza(), cosa, t); setInProva(null);
   };
@@ -300,6 +301,14 @@ function EditorStampante({ iniziale, onChiudi }: { iniziale: StampanteRiga | Par
               <Pulsante taglia="md" disabled={!possibile} caricamento={inProva === 'caratteri'} onClick={() => void provaCon('caratteri')}>Prova caratteri</Pulsante>
             </div>
             <p className="-mt-2 text-xs text-text-muted">“Prova caratteri” stampa la stessa riga con le lettere A, B, C, D: scegli qui la lettera che esce con gli accenti giusti.</p>
+            <div>
+              <p className="mb-1.5 text-sm font-semibold text-text-muted">Suono quando arriva una comanda</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <Segmenti etichetta="Suono quando arriva una comanda" valore={suono} opzioni={SUONI} onCambia={(v) => setSuono(v as SuonoStampante)} />
+                <Pulsante taglia="md" disabled={!possibile || suono === 'nessuno'} caricamento={inProva === 'suono'} onClick={() => void provaCon('suono')}>Prova suono</Pulsante>
+              </div>
+              <p className="mt-1.5 text-xs text-text-muted">Suona con comande, marcia, solleciti e messaggi (non con i preconti). “Bip” usa il cicalino interno delle termiche che lo hanno; “Cicalino esterno” serve se il cicalino è collegato alla presa del cassetto. Se con “Prova suono” non si sente niente, la stampante non ha il cicalino.</p>
+            </div>
           </>
         ) : (
           <Testo etichetta="Matricola del registratore" value={matricola} onChange={(e) => setMatricola(e.target.value)} placeholder="Es. 99MEY012345" aiuto="Sull’etichetta dell’RT o sullo scontrino. Serve per annulli e resi." />

@@ -82,7 +82,7 @@ export class CodaStampa {
     const st = this.stampante(j.stampanteId);
     if (j.ticket) {
       try {
-        const dati = renderEscPos(j.ticket!, { colonne: st.colonne, codePage: st.codePage });
+        const dati = renderEscPos(j.ticket!, { colonne: st.colonne, codePage: st.codePage, suono: st.suono });
         await this.trasporto.inviaTcp(st.host, st.porta, dati, 5000);
         await this.db.esitoLavoro(j.id, { ok: true });
       } catch (e) {

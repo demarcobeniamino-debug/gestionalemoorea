@@ -48,3 +48,14 @@ describe('Stampanti', () => {
     expect(x).not.toContain('printRecItem');
   });
 });
+
+describe('suono comande', () => {
+  it('la comanda suona dopo il taglio solo se la stampante ha il suono', async () => {
+    const { renderEscPos, byteProvaSuono } = await import('./ticket');
+    const t = { titolo: 't', righe: [{ k: 'testo' as const, testo: 'x' }], taglio: true, suono: true };
+    expect([...renderEscPos(t, { colonne: 48, suono: 'bip' }).slice(-4)]).toEqual([0x1b, 0x42, 3, 3]);
+    expect([...renderEscPos(t, { colonne: 48 }).slice(-4)]).toEqual([0x1d, 0x56, 0x42, 0x00]);
+    expect([...renderEscPos({ ...t, suono: false }, { colonne: 48, suono: 'bip' }).slice(-4)]).toEqual([0x1d, 0x56, 0x42, 0x00]);
+    expect([...byteProvaSuono('cassetto')].slice(0, 5)).toEqual([0x1b, 0x40, 0x1b, 0x70, 0]);
+  });
+});

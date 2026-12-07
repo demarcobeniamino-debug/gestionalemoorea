@@ -59,7 +59,7 @@ export function ticketComanda(d: DatiTicketComanda): Ticket {
     }
   }
   if (d.inAttesa?.length) r.push({ k: 'testo', testo: M(`In attesa di marcia: ${d.inAttesa.map(nomePortata).join(', ')}`) });
-  return { titolo: `${d.centro} · ${d.tavolo}`, righe: r, taglio: true };
+  return { titolo: `${d.centro} · ${d.tavolo}`, righe: r, taglio: true, suono: true };
 }
 
 export interface DatiPreconto {
@@ -131,5 +131,5 @@ export function ticketMessaggio(d: DatiTicketMessaggio): Ticket {
   }
   r.push({ k: 'separatore' });
   r.push({ k: 'testo', testo: `da ${d.operatore}` });
-  return { titolo: `${titolo} · ${d.tavolo ?? d.centro}`, righe: r, taglio: true };
+  return { titolo: `${titolo} · ${d.tavolo ?? d.centro}`, righe: r, taglio: true, suono: true };
 }

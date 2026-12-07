@@ -9,7 +9,27 @@ export type RigaTicket =
   | { k: 'separatore' }
   | { k: 'vuota' };
 
-export interface Ticket { titolo: string; righe: RigaTicket[]; taglio: boolean; }
+/** suono: la stampante suona quando esce (comande, marcia, solleciti, messaggi; non i preconti). */
+export interface Ticket { titolo: string; righe: RigaTicket[]; taglio: boolean; suono?: boolean; }
+
+/** Come suona una stampante comande quando arriva un lavoro.
+ *  bip: cicalino interno (ESC B, termiche compatibili: Xprinter, Matchpower, Rongta…);
+ *  cassetto: cicalino esterno collegato alla porta del cassetto (impulso ESC p, come Epson). */
+export type SuonoStampante = 'nessuno' | 'bip' | 'cassetto';
+export const SUONI: { valore: SuonoStampante; testo: string }[] = [
+  { valore: 'nessuno', testo: 'Nessuno' },
+  { valore: 'bip', testo: 'Bip della stampante' },
+  { valore: 'cassetto', testo: 'Cicalino esterno' },
+];
+export function byteSuono(s: SuonoStampante | undefined): number[] {
+  if (s === 'bip') return [0x1b, 0x42, 3, 3];               // 3 bip da 150 ms
+  if (s === 'cassetto') return [0x1b, 0x70, 0, 50, 200, 0x1b, 0x70, 0, 50, 200]; // due impulsi sul connettore cassetto
+  return [];
+}
+/** Solo il suono, senza carta: per "Prova suono". */
+export function byteProvaSuono(s: SuonoStampante): Uint8Array {
+  return Uint8Array.from([0x1b, 0x40, ...byteSuono(s)]);
+}
 
 // ---------------------------------------------------------------------------
 // Testo e set di caratteri ("code page"). È l'unico vero "driver" di una termica di rete:
@@ -105,7 +125,7 @@ export function anteprima(t: Ticket, colonne: number): { testo: string; stile: O
 // ESC/POS
 const ESC = 0x1b, GS = 0x1d, LF = 0x0a;
 
-export interface OpzioniEscPos { colonne: number; codePage?: number; righeAvanzamento?: number; }
+export interface OpzioniEscPos { colonne: number; codePage?: number; righeAvanzamento?: number; suono?: SuonoStampante; }
 
 export function renderEscPos(t: Ticket, o: OpzioniEscPos): Uint8Array {
   const b: number[] = [];
@@ -137,6 +157,7 @@ export function renderEscPos(t: Ticket, o: OpzioniEscPos): Uint8Array {
   stile();
   for (let i = 0; i < (o.righeAvanzamento ?? 4); i++) b.push(LF);
   if (t.taglio) b.push(GS, 0x56, 0x42, 0x00); // avanza e taglio parziale
+  if (t.suono) b.push(...byteSuono(o.suono));
   return Uint8Array.from(b);
 }
 

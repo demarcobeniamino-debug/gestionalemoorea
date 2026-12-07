@@ -27,6 +27,8 @@ export interface Stampante {
   codePage?: number;
   /** Marca e modello riconosciuti dalla ricerca in rete. */
   modello?: string;
+  /** Suono all'arrivo di una comanda. */
+  suono?: 'nessuno' | 'bip' | 'cassetto';
 }
 
 export interface CentroProduzione { id: string; nome: string; stampanteId: string | null; }

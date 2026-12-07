@@ -11,7 +11,7 @@ export interface AliquotaRiga { id: string; locale_id: string; descrizione: stri
 export interface StampanteRiga {
   id: string; locale_id: string; nome: string; tipo: TipoStampante; host: string; porta: number;
   colonne: 32 | 42 | 48; per_preconto: boolean; matricola_rt: string | null; attiva: boolean;
-  codepage: number; modello: string | null;
+  codepage: number; modello: string | null; suono?: 'nessuno' | 'bip' | 'cassetto';
 }
 export interface CentroRiga { id: string; locale_id: string; nome: string; stampante_id: string | null }
 export interface CategoriaRiga {
@@ -179,7 +179,7 @@ export function setupDaTabelle(t: Omit<Tabelle, 'fornitori' | 'mag_articoli' | '
     locale: { id: t.locale.id, nome: t.locale.nome, citta: t.locale.indirizzo.split(',').pop()!.trim(), copertoCents: t.locale.coperto_cents, aliquotaCopertoId: iva10?.id,
       fiscali: { ...(t.locale.dati_fiscali ?? {}), ragioneSociale: t.locale.ragione_sociale ?? undefined, piva: t.locale.piva ?? undefined, codiceFiscale: t.locale.codice_fiscale ?? undefined } },
     impostazioni: (t.locale.impostazioni ?? {}) as import('./types').Impostazioni,
-    stampanti: t.stampanti.filter((s) => s.attiva).map((s) => ({ id: s.id, nome: s.nome, tipo: s.tipo, host: s.host, porta: s.porta, colonne: s.colonne, perPreconto: s.per_preconto, matricolaRt: s.matricola_rt ?? undefined, codePage: s.codepage ?? 19, modello: s.modello ?? undefined })),
+    stampanti: t.stampanti.filter((s) => s.attiva).map((s) => ({ id: s.id, nome: s.nome, tipo: s.tipo, host: s.host, porta: s.porta, colonne: s.colonne, perPreconto: s.per_preconto, matricolaRt: s.matricola_rt ?? undefined, codePage: s.codepage ?? 19, modello: s.modello ?? undefined, suono: s.suono ?? 'nessuno' })),
     centri: t.centri_produzione.map((c) => ({ id: c.id, nome: c.nome, stampanteId: c.stampante_id })),
     aliquote: t.aliquote_iva.map((a) => ({ id: a.id, descrizione: a.descrizione, percentuale: Number(a.percentuale), repartoRt: a.reparto_rt })),
     sale: [...t.sale].sort((a, b) => a.ordine - b.ordine).map((s) => ({ id: s.id, nome: s.nome, ordine: s.ordine })),
@@ -206,7 +206,7 @@ export function tabelleDaSetup(s: Setup): Tabelle {
     operatori: s.operatori.map((o) => ({ id: o.id, locale_id: L, nome: o.nome, ruolo: o.ruolo as RuoloOperatore, attivo: true, permessi: {}, pin: o.pin })),
     listini: [{ id: LIST, locale_id: L, nome: 'Sala', predefinito: true }],
     aliquote_iva: s.aliquote.map((a) => ({ id: a.id, locale_id: L, descrizione: a.descrizione, percentuale: a.percentuale, reparto_rt: a.repartoRt })),
-    stampanti: s.stampanti.map((x) => ({ id: x.id, locale_id: L, nome: x.nome, tipo: x.tipo, host: x.host, porta: x.porta, colonne: x.colonne, per_preconto: !!x.perPreconto, matricola_rt: x.tipo === 'comande_escpos' ? null : x.matricolaRt ?? '', attiva: true, codepage: x.codePage ?? 19, modello: x.modello ?? null })),
+    stampanti: s.stampanti.map((x) => ({ id: x.id, locale_id: L, nome: x.nome, tipo: x.tipo, host: x.host, porta: x.porta, colonne: x.colonne, per_preconto: !!x.perPreconto, matricola_rt: x.tipo === 'comande_escpos' ? null : x.matricolaRt ?? '', attiva: true, codepage: x.codePage ?? 19, modello: x.modello ?? null, suono: x.suono ?? 'nessuno' })),
     centri_produzione: s.centri.map((c) => ({ id: c.id, locale_id: L, nome: c.nome, stampante_id: c.stampanteId })),
     categorie: s.categorie.map((c) => ({ id: c.id, locale_id: L, nome: c.nome, colore: c.colore, ordine: c.ordine, centro_produzione_id: c.centroProduzioneId, portata_predefinita: c.portataPredefinita })),
     articoli: s.articoli.map((a, i) => ({
