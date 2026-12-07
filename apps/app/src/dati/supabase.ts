@@ -104,7 +104,7 @@ export class SupabaseDataLayer implements DataLayer {
 
   private mappaComanda = (c: Riga): Comanda => ({
     id: c.id, numero: c.numero, tavoloId: c.tavolo_id, coperti: c.coperti, operatore: this.nomeOperatore(c.operatore_id),
-    stato: c.stato, apertaAt: c.aperta_at, chiusaAt: c.chiusa_at ?? undefined, allergeniTavolo: c.allergeni_tavolo ?? [], version: c.version,
+    stato: c.stato, apertaAt: c.aperta_at, chiusaAt: c.chiusa_at ?? undefined, allergeniTavolo: c.allergeni_tavolo ?? [], version: c.version, sconto: c.sconto ?? undefined,
     prenotazioneId: c.prenotazione_id ?? undefined, clienteId: c.cliente_id ?? undefined,
     canale: c.canale, etichetta: c.tavolo_id ? undefined : c.note ?? undefined,
     tavoliUniti: c.tavoli_uniti?.length ? c.tavoli_uniti : undefined,
@@ -566,6 +566,12 @@ export class SupabaseDataLayer implements DataLayer {
     this._righe = this._righe.filter((x) => x.id !== rigaId); this.emit();
     const { error } = await this.sb.from('righe_comanda').delete().eq('id', rigaId).in('stato', ['da_inviare', 'in_attesa_marcia']);
     if (error) { await this.caricaServizio(); errore(error); }
+  }
+
+  async impostaSconto(comandaId: string, sconto: import('@gr/core').ScontoConto | null) {
+    const { error } = await this.sb.from('comande').update({ sconto }).eq('id', comandaId);
+    if (error) errore(error);
+    await this.caricaServizio();
   }
 
   async impostaAllergeni(comandaId: string, a: { allergene: Allergene; posto?: number }[]) {

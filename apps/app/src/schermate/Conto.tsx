@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bank, CheckCircle, CreditCard, HandHeart, Money, Percent, Ticket, Trash, Warning } from '@phosphor-icons/react';
 import { EliminaConto, Proforma } from './ChiudiSenzaIncasso';
 import { PannelloPagamento } from './Pagamento';
-import { type RigaComanda, nomeConto, percentualiTheFork, scontoTheFork, totaleCibo, restiSeparato, calcolaConto, dividiAllaRomana, euro, importoRiga, nomeCliente, type Cliente, type Documento, type Pagamento, type TipoPagamento } from '@gr/core';
+import { type RigaComanda, nomeConto, percentualiTheFork, scontoTheFork, totaleCibo, restiSeparato, calcolaConto, dividiAllaRomana, euro, importoRiga, nomeCliente, type Cliente, type Documento, type ScontoConto, type Pagamento, type TipoPagamento } from '@gr/core';
 import { nuovaChiave, useApp, useAzione, useDati } from '../dati/contesto';
 import { Testata } from '../ui/Testata';
 import { Foglio, Icona, Pulsante, Spinner, useConferma } from '../ui/primitivi';
@@ -23,7 +23,9 @@ export function Conto() {
   const [sel, setSel] = useState<Record<string, number>>({});
   const [copSel, setCopSel] = useState<number | null>(null);
   const [persone, setPersone] = useState(Math.max(2, comanda?.coperti || 2));
-  const [sconto, setSconto] = useState<{ cents: number; etichetta: string; da: string } | null>(null);
+  // Lo sconto vive sulla comanda: resta uguale fra una quota e l'altra, anche cambiando dispositivo.
+  const sconto = comanda?.sconto ?? null;
+  const setSconto = (s: ScontoConto | null) => void esegui(() => db.impostaSconto(id, s));
   const [scontoAperto, setScontoAperto] = useState(false);
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [senzaIncasso, setSenzaIncasso] = useState<'proforma' | 'elimina' | null>(null);
@@ -52,12 +54,17 @@ export function Conto() {
   const unitario = (r: RigaComanda) => r.prezzoUnitarioCents + r.varianti.reduce((t, v) => t + v.deltaCents, 0);
   const totaleSel = righe.reduce((t, r) => t + Math.round(unitario(r) * Math.min(sel[r.id] ?? 0, resti.righe.get(r.id) ?? 0)), 0) + copScelti * setup.locale.copertoCents;
   const restaSeparato = [...resti.righe.values()].some((q) => q > 0) || resti.coperti > 0;
-  // Lo sconto vale solo sul conto unico (alla romana si dividerebbe in modo diverso a ogni quota).
-  const scontoCents = modoEff === 'unico' && sconto ? Math.min(sconto.cents, conto.totaleCents) : 0;
-  const quote = modoEff === 'romana' ? dividiAllaRomana(conto.totaleCents, nQuote) : [conto.totaleCents - scontoCents];
+  // Sconto: sul conto unico e alla romana (si divide il totale già scontato). Separato: solo TheFork, sui piatti di chi paga.
+  const theFork = !!(sconto?.soloCibo && sconto.pct);
+  const scontoTot = !sconto ? 0 : theFork ? scontoTheFork(setup, righe, sconto.pct!) : sconto.pct ? Math.round((conto.totaleCents * sconto.pct) / 100) : sconto.cents ?? 0;
+  const scontoCents = modoEff !== 'separato' ? Math.min(scontoTot, conto.totaleCents) : 0;
+  const quote = modoEff === 'romana' ? dividiAllaRomana(conto.totaleCents - scontoCents, nQuote) : [conto.totaleCents - scontoCents];
   const prossima = modoEff === 'romana' ? (Array.from({ length: nQuote }, (_, i) => i + 1).find((i) => !quoteEmesse.some((d) => d.quota!.indice === i)) ?? null)
     : modoEff === 'separato' ? (restaSeparato ? 1 : null) : 1;
-  const daIncassare = modoEff === 'separato' ? totaleSel : prossima ? quote[prossima - 1] : 0;
+  const righeSel = righe.filter((r) => (sel[r.id] ?? 0) > 0).map((r) => ({ ...r, quantita: Math.min(sel[r.id] ?? 0, resti.righe.get(r.id) ?? 0) }));
+  const scontoParte = modoEff === 'separato' && theFork ? Math.min(scontoTheFork(setup, righeSel, sconto!.pct!), totaleSel) : 0;
+  const scontoVisto = modoEff === 'separato' ? (theFork ? Math.min(scontoTot, conto.totaleCents) : 0) : scontoCents;
+  const daIncassare = modoEff === 'separato' ? totaleSel - scontoParte : prossima ? quote[prossima - 1] : 0;
 
   useEffect(() => {
     if (comanda?.stato === 'chiusa' && !comanda.proforma) {
@@ -76,7 +83,7 @@ export function Conto() {
       parte: modoEff === 'separato'
         ? { righe: Object.entries(sel).map(([rid, q]) => ({ id: rid, quantita: Math.min(q, resti.righe.get(rid) ?? 0) })).filter((x) => x.quantita > 0), coperti: copScelti }
         : undefined,
-      scontoCents: scontoCents || undefined,
+      scontoCents: (modoEff === 'separato' ? scontoParte : scontoCents) || undefined,
       lotteria,
     }, nuovaChiave(), operatore ?? undefined);
     setSel({}); setCopSel(null);
@@ -132,7 +139,7 @@ export function Conto() {
 
           {modoEff === 'separato' && (
             <ContoSeparato righe={righe} resti={resti} sel={sel} setSel={setSel} copertoCents={setup.locale.copertoCents}
-              copScelti={copScelti} setCopSel={setCopSel} pagate={partiEmesse.length} totaleSel={totaleSel} unitario={unitario} />
+              copScelti={copScelti} setCopSel={setCopSel} pagate={partiEmesse.length} totaleSel={totaleSel - scontoParte} unitario={unitario} scontato={scontoParte > 0} />
           )}
 
           <div className="flex flex-1 flex-col rounded-lg bg-surface p-4 md:p-5">
@@ -150,33 +157,39 @@ export function Conto() {
               {conto.copertoCents > 0 && <div className="flex justify-between text-[15px] tabular-nums text-text-muted"><span>{comanda.coperti} × Coperto</span><span>{euro(conto.copertoCents, false)}</span></div>}
             </div>
             <div className="flex-1" />
-            {scontoCents > 0 && (
+            {scontoVisto > 0 && (
               <div className="mt-3 flex justify-between text-[15px] font-semibold text-success tabular-nums">
-                <span>Sconto {sconto!.etichetta} <span className="font-normal text-text-muted">· {sconto!.da}</span></span><span>−{euro(scontoCents, false)}</span>
+                <span>Sconto {sconto!.etichetta} <span className="font-normal text-text-muted">· {sconto!.da}</span></span><span>−{euro(scontoVisto, false)}</span>
               </div>
             )}
+            {modoEff === 'separato' && sconto && !theFork && (
+              <p className="mt-3 text-sm text-warning">Con il conto separato vale solo lo sconto TheFork: lo sconto “{sconto.etichetta}” non si applica.</p>
+            )}
+            {modoEff === 'separato' && scontoParte > 0 && (
+              <p className="mt-1 text-sm text-text-muted tabular-nums">Chi paga ora: −{euro(scontoParte, false)} sui suoi piatti.</p>
+            )}
             <div className="mt-4 flex items-baseline justify-between border-t border-border pt-3 tabular-nums">
-              <span className="font-semibold">Totale</span><span className="text-xl font-bold">{euro(conto.totaleCents - scontoCents)}</span>
+              <span className="font-semibold">Totale</span><span className="text-xl font-bold">{euro(conto.totaleCents - scontoVisto)}</span>
             </div>
-            {modoEff === 'unico' && !emessi.length && (
+            {!emessi.length && (modoEff !== 'separato' || sconto) && (
               <button type="button" onClick={() => (sconto ? setSconto(null) : setScontoAperto(true))}
                 className="premibile mt-3 flex h-touch items-center justify-center gap-2 rounded-md border border-border text-sm font-semibold">
                 <Percent size={18} weight="bold" aria-hidden />{sconto ? 'Togli lo sconto' : 'Sconto'}
               </button>
             )}
-            {modoEff === 'unico' && !emessi.length && !sconto && totaleCibo(setup, righe) > 0 && (
+            {!emessi.length && !sconto && totaleCibo(setup, righe) > 0 && (
               <div className="mt-2 flex gap-2" role="group" aria-label="Sconto TheFork">
                 {percentualiTheFork(setup).map((p) => (
                   <button key={p} type="button"
-                    onClick={() => setSconto({ cents: scontoTheFork(setup, righe, p), etichetta: `TheFork ${p}%`, da: `solo cibo (${euro(totaleCibo(setup, righe), false)}), bevande e coperto esclusi` })}
+                    onClick={() => setSconto({ pct: p, soloCibo: true, etichetta: `TheFork ${p}%`, da: 'solo cibo, bevande e coperto esclusi' })}
                     className="premibile flex h-touch flex-1 items-center justify-center gap-1.5 rounded-md bg-[#00665c] text-sm font-bold text-white">
                     TheFork −{p}%<span className="font-normal opacity-80 tabular-nums">−{euro(scontoTheFork(setup, righe, p), false)}</span>
                   </button>
                 ))}
               </div>
             )}
-            {modoEff === 'unico' && !emessi.length && !sconto && cliente && cliente.scontoPct > 0 && (
-              <button type="button" onClick={() => setSconto({ cents: Math.round((conto.totaleCents * cliente.scontoPct) / 100), etichetta: `${cliente.scontoPct}%`, da: `cliente ${nomeCliente(cliente)}` })}
+            {modoEff !== 'separato' && !emessi.length && !sconto && cliente && cliente.scontoPct > 0 && (
+              <button type="button" onClick={() => setSconto({ pct: cliente.scontoPct, etichetta: `${cliente.scontoPct}%`, da: `cliente ${nomeCliente(cliente)}` })}
                 className="premibile mt-2 flex h-touch items-center justify-center gap-2 rounded-md bg-surface-2 text-sm font-semibold text-accent">
                 <Percent size={18} weight="bold" aria-hidden />Sconto abituale di {nomeCliente(cliente)}: {cliente.scontoPct}%
               </button>
@@ -282,10 +295,10 @@ function FoglioSconto({ aperto, totaleCents, onChiudi, onApplica }: {
 }
 
 /** Conto separato: ogni commensale sceglie i suoi piatti (anche 1 di 3) e i suoi coperti, e paga solo quelli. */
-function ContoSeparato({ righe, resti, sel, setSel, copertoCents, copScelti, setCopSel, pagate, totaleSel, unitario }: {
+function ContoSeparato({ righe, resti, sel, setSel, copertoCents, copScelti, setCopSel, pagate, totaleSel, unitario, scontato }: {
   righe: RigaComanda[]; resti: { righe: Map<string, number>; coperti: number }; sel: Record<string, number>;
   setSel: (f: (x: Record<string, number>) => Record<string, number>) => void; copertoCents: number;
-  copScelti: number; setCopSel: (n: number) => void; pagate: number; totaleSel: number; unitario: (r: RigaComanda) => number;
+  copScelti: number; setCopSel: (n: number) => void; pagate: number; totaleSel: number; unitario: (r: RigaComanda) => number; scontato?: boolean;
 }) {
   const daPagare = righe.filter((r) => (resti.righe.get(r.id) ?? 0) > 0);
   const cambia = (id: string, d: number) => setSel((x) => ({ ...x, [id]: Math.max(0, Math.min((x[id] ?? 0) + d, resti.righe.get(id) ?? 0)) }));
@@ -333,7 +346,7 @@ function ContoSeparato({ righe, resti, sel, setSel, copertoCents, copScelti, set
         )}
       </ul>
       <div className="mt-3 flex items-baseline justify-between border-t border-border pt-3">
-        <span className="font-semibold">Paga adesso</span><span className="text-xl font-bold tabular-nums">{euro(totaleSel)}</span>
+        <span className="font-semibold">Paga adesso{scontato ? <span className="ml-1 text-sm font-normal text-success">scontato TheFork</span> : null}</span><span className="text-xl font-bold tabular-nums">{euro(totaleSel)}</span>
       </div>
     </div>
   );

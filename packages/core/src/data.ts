@@ -77,6 +77,7 @@ export interface DataLayer {
   /** Solo righe non ancora inviate. 0 = toglie la riga. */
   cambiaQuantita(rigaId: string, quantita: number): Promise<void>;
   impostaAllergeni(comandaId: string, a: { allergene: Allergene; posto?: number }[]): Promise<void>;
+  impostaSconto(comandaId: string, sconto: import('./types').ScontoConto | null): Promise<void>;
   invia(comandaId: string, idempotencyKey: string, operatore?: Operatore, portata?: number): Promise<PrintJob[]>;
   /** `quantita` minore della riga: se ne toglie solo una parte (3 cozze, ne tolgo 1). */
   storna(rigaId: string, motivo: string, idempotencyKey: string, operatore?: Operatore, quantita?: number): Promise<void>;
@@ -274,6 +275,10 @@ export class FakeDataLayer implements DataLayer {
 
   async impostaAllergeni(comandaId: string, a: { allergene: Allergene; posto?: number }[]) {
     this.comandaAperta(comandaId).allergeniTavolo = a; this.emit();
+  }
+
+  async impostaSconto(comandaId: string, sconto: import('./types').ScontoConto | null) {
+    this.comandaAperta(comandaId).sconto = sconto ?? undefined; this.emit();
   }
 
   private nuovoLavoro(p: Omit<PrintJob, 'id' | 'stato' | 'tentativi' | 'createdAt'>): PrintJob {

@@ -61,10 +61,15 @@ export interface Articolo {
 
 export type StatoComanda = 'aperta' | 'preconto' | 'chiusa' | 'annullata';
 
+/** pct + soloCibo: TheFork (si ricalcola sui piatti); altrimenti un importo fisso. */
+export interface ScontoConto { cents?: Cents; pct?: number; soloCibo?: boolean; etichetta: string; da: string }
+
 export interface Comanda {
   id: string; numero: number; tavoloId: string | null; coperti: number;
   operatore: string; stato: StatoComanda; apertaAt: string; chiusaAt?: string;
   allergeniTavolo: { allergene: Allergene; posto?: number }[];
+  /** Sconto scelto al conto: resta finché il conto è chiuso, anche fra una quota e l'altra. */
+  sconto?: ScontoConto;
   version: number;
   /** Prenotazione di Table Flow da cui è stato aperto il tavolo. */
   prenotazioneId?: string;

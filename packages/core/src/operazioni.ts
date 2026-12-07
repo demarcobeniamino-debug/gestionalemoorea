@@ -130,7 +130,8 @@ export function preparaIncasso(s: Setup, c: Comanda, righe: RigaComanda[], inc: 
     });
     if (inc.parte.coperti > resti.coperti) throw new ErroreDominio('Coperti già pagati');
     righeDoc = righeDocumento(scelte, inc.parte.coperti, s.locale.copertoCents, s.aliquote, s.locale.aliquotaCopertoId);
-    sconto = 0;
+    // Sconto della parte (TheFork sui piatti di chi paga): resta su questo scontrino.
+    if (sconto >= totaleRighe(righeDoc)) throw new ErroreDominio('Lo sconto non può azzerare lo scontrino');
   } else if (inc.quota) {
     // Quota alla romana: una riga per reparto IVA, in proporzione; i centesimi in più sull'ultima quota.
     const totale = totaleRighe(righeDoc) - sconto;
