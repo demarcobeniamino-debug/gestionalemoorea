@@ -1,3 +1,4 @@
+import { istantiPeriodo } from './periodo';
 // Livello dati. Due implementazioni con la stessa interfaccia:
 //  - FakeDataLayer: in memoria (modalità demo e test);
 //  - SupabaseDataLayer (nell'app): database vero, con cache locale aggiornata in tempo reale.
@@ -111,7 +112,8 @@ export interface DataLayer {
   /** Chiusura fiscale (Z) con i totali della giornata. */
   chiusuraFiscale(totali: object, idempotencyKey: string, operatore?: Operatore): Promise<void>;
   /** Conti, righe e scontrini degli ultimi n giorni di servizio (1 = oggi). */
-  datiPeriodo(giorni: number): Promise<DatiPeriodo>;
+  /** Numero di giorni fino a oggi, oppure un periodo dal… al… (giorni di servizio). */
+  datiPeriodo(periodo: number | import('./periodo').Periodo): Promise<DatiPeriodo>;
 
   /** Conto senza tavolo: al banco o da asporto, con un nome facoltativo. */
   apriBanco(canale: 'banco' | 'asporto', nome: string, operatore: Operatore): Promise<Comanda>;
@@ -710,15 +712,18 @@ export class FakeDataLayer implements DataLayer {
     });
   }
 
-  async datiPeriodo(giorni: number): Promise<DatiPeriodo> {
-    const da = this.now().getTime() - giorni * 24 * 3600_000;
-    const comande = [...this._comande.values()].filter((c) => new Date(c.apertaAt).getTime() >= da);
+  async datiPeriodo(periodo: number | import('./periodo').Periodo): Promise<DatiPeriodo> {
+    if (typeof periodo === 'number') {
+      const da = this.now().getTime() - periodo * 24 * 3600_000;
+      const comande = [...this._comande.values()].filter((c) => new Date(c.apertaAt).getTime() >= da);
+      const ids = new Set(comande.map((c) => c.id));
+      return { comande, righe: [...this._righe.values()].filter((r) => ids.has(r.comandaId)), documenti: [...this._documenti.values()].filter((d) => new Date(d.createdAt).getTime() >= da) };
+    }
+    const { da, a } = istantiPeriodo(periodo);
+    const dentro = (iso: string) => { const t = new Date(iso).getTime(); return t >= da.getTime() && t < a.getTime(); };
+    const comande = [...this._comande.values()].filter((c) => dentro(c.apertaAt));
     const ids = new Set(comande.map((c) => c.id));
-    return {
-      comande,
-      righe: [...this._righe.values()].filter((r) => ids.has(r.comandaId)),
-      documenti: [...this._documenti.values()].filter((d) => new Date(d.createdAt).getTime() >= da),
-    };
+    return { comande, righe: [...this._righe.values()].filter((r) => ids.has(r.comandaId)), documenti: [...this._documenti.values()].filter((d) => dentro(d.createdAt)) };
   }
 
   /** Scontrino emesso: nascono i sospesi/addebiti in camera e le caparre usate risultano chiuse. */

@@ -19,3 +19,4 @@ export * from './pos17';
 export * from './scelte';
 export * from './thefork';
 export * from './ora';
+export * from './periodo';

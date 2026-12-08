@@ -6,7 +6,7 @@ import { ArrowCounterClockwise, FileText, Receipt, Vault } from '@phosphor-icons
 import { FoglioFattura } from './Fattura';
 import { Caparre, Cassetto, Sospesi } from './CassaExtra';
 import { InvioScontrini, SituazioneChiusure, SituazioneFatture, useInviiDaGuardare } from './CassaRegistro';
-import { euro, riepilogo, totaliChiusura, type DatiPeriodo, type Documento, type TipoPagamento } from '@gr/core';
+import { etichettaGiorno, etichettaPeriodo, euro, giornoServizioOggi, periodoDa, periodoPrecedente, riepilogo, totaliChiusura, type ChiavePeriodo, type DatiPeriodo, type Documento, type Periodo, type TipoPagamento } from '@gr/core';
 import { nuovaChiave, useApp, useAzione, useDati } from '../dati/contesto';
 import { Testata } from '../ui/Testata';
 import { Foglio, Pulsante, Spinner } from '../ui/primitivi';
@@ -16,7 +16,16 @@ import { puoGestire } from '../dati/ruoli';
 const PAGAMENTI: Record<TipoPagamento, string> = {
   contanti: 'Contanti', carta: 'Carta', buono_pasto: 'Buoni pasto', prepagata: 'Prepagata', sospeso: 'Sospeso', camera: 'Addebito camera', bonifico: 'Bonifico',
 };
-const PERIODI = [{ valore: '1', testo: 'Oggi' }, { valore: '7', testo: '7 giorni' }, { valore: '30', testo: '30 giorni' }];
+const PERIODI: { valore: ChiavePeriodo | 'libero'; testo: string }[] = [
+  { valore: 'oggi', testo: 'Oggi' }, { valore: 'ieri', testo: 'Ieri' }, { valore: 'settimana', testo: 'Questa settimana' }, { valore: '7', testo: '7 giorni' },
+  { valore: 'mese', testo: 'Questo mese' }, { valore: 'mese_scorso', testo: 'Mese scorso' }, { valore: '30', testo: '30 giorni' }, { valore: 'libero', testo: 'Dal… al…' },
+];
+/** Variazione percentuale rispetto al periodo prima ("+18%"), o niente se prima non c'era niente. */
+const variazione = (ora: number, prima: number | undefined) => {
+  if (prima === undefined || prima === 0) return undefined;
+  const v = Math.round(((ora - prima) / prima) * 100);
+  return { testo: `${v > 0 ? '+' : ''}${v}%`, su: v >= 0 };
+};
 /** Asse fisso delle ore di servizio (11 → 2 di notte), più eventuali ore fuori orario con incassi. */
 const oreServizio = (perOra: { ora: number; incassoCents: number }[]) => {
   const ore = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2];
@@ -35,7 +44,14 @@ export function Cassa() {
     const off = db.subscribe(() => { clearTimeout(t); t = setTimeout(() => setVersione((v) => v + 1), 500); });
     return () => { clearTimeout(t); off(); };
   }, [db]);
-  const [giorni, setGiorni] = useState(1);
+  const [chiave, setChiave] = useState<ChiavePeriodo | 'libero'>('oggi');
+  const oggiServizio = giornoServizioOggi();
+  const [libero, setLibero] = useState<Periodo>(() => periodoDa('7', giornoServizioOggi()));
+  const periodo = useMemo(() => (chiave === 'libero' ? libero : periodoDa(chiave, oggiServizio)), [chiave, libero, oggiServizio]);
+  const oggi = chiave === 'oggi';
+  const unGiorno = periodo.dal === periodo.al;
+  const prima = useMemo(() => periodoPrecedente(periodo), [periodo]);
+  const [datiPrima, setDatiPrima] = useState<DatiPeriodo | null>(null);
   const [dati, setDati] = useState<DatiPeriodo | null>(null);
   const [errore, setErrore] = useState<string | null>(null);
   const [annulla, setAnnulla] = useState<Documento | null>(null);
@@ -49,12 +65,18 @@ export function Cassa() {
   const daGuardare = useInviiDaGuardare();
 
   const carica = useCallback(async () => {
-    try { setErrore(null); setDati(await db.datiPeriodo(giorni)); }
+    try {
+      setErrore(null);
+      // Oggi: la giornata in corso (come prima). Altri periodi: anche il periodo prima, per il confronto.
+      const [d, p] = await Promise.all([oggi ? db.datiPeriodo(1) : db.datiPeriodo(periodo), oggi ? Promise.resolve(null) : db.datiPeriodo(prima)]);
+      setDati(d); setDatiPrima(p);
+    }
     catch (e) { setErrore((e as Error).message); }
-  }, [db, giorni]);
+  }, [db, oggi, periodo, prima]);
   useEffect(() => { void carica(); }, [carica, versione]);
 
   const r = useMemo(() => (dati ? riepilogo(dati, setup) : null), [dati, setup]);
+  const rp = useMemo(() => (datiPrima ? riepilogo(datiPrima, setup) : null), [datiPrima, setup]);
   const nomePos = (id: string) => (id.startsWith('metodo:') ? id.slice(7) : setup.impostazioni?.pos?.find((p) => p.id === id)?.nome ?? (id ? id : 'Carta (POS non indicato)'));
 
   const responsabile = puoGestire(operatore?.ruolo);
@@ -80,7 +102,7 @@ export function Cassa() {
 
   return (
     <div className="flex h-full flex-col bg-bg text-text">
-      <Testata titolo="Cassa e statistiche" sotto={giorni === 1 ? 'Giornata di servizio in corso' : `Ultimi ${giorni} giorni`} indietro="/sala" />
+      <Testata titolo="Cassa e statistiche" sotto={oggi ? 'Giornata di servizio in corso' : etichettaPeriodo(periodo)} indietro="/sala" />
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 p-4 md:p-6">
           <div role="tablist" aria-label="Sezioni della cassa" className="flex gap-1 overflow-x-auto border-b border-border">
@@ -92,16 +114,31 @@ export function Cassa() {
             ))}
           </div>
           {scheda === 'invii' && <InvioScontrini dati={dati} nomeTavolo={nomeTavolo} responsabile={responsabile} />}
-          {scheda === 'cassetto' && <Cassetto contantiIncassati={giorni === 1 ? (r?.perPagamento.contanti ?? 0) : 0} />}
+          {scheda === 'cassetto' && <Cassetto contantiIncassati={oggi ? (r?.perPagamento.contanti ?? 0) : 0} />}
           {scheda === 'sospesi' && <Sospesi />}
           {scheda === 'caparre' && <Caparre />}
           {scheda === 'chiusure' && <SituazioneChiusure />}
           {scheda === 'fatture' && <SituazioneFatture />}
           {scheda === 'riepilogo' && <>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="w-full max-w-sm"><Segmenti etichetta="Periodo" valore={String(giorni)} onCambia={(v) => setGiorni(Number(v))} opzioni={PERIODI} /></div>
+            <div role="radiogroup" aria-label="Periodo" className="flex flex-wrap gap-2">
+              {PERIODI.map((x) => (
+                <button key={x.valore} type="button" role="radio" aria-checked={chiave === x.valore} onClick={() => setChiave(x.valore)}
+                  className={`premibile h-10 rounded-pill px-4 text-sm font-semibold ${chiave === x.valore ? 'bg-accent text-on-accent' : 'border border-border bg-surface'}`}>{x.testo}</button>
+              ))}
+            </div>
+            {chiave === 'libero' && (
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="text-sm font-semibold text-text-muted">Dal
+                  <input type="date" value={libero.dal} max={libero.al} onChange={(e) => e.target.value && setLibero((p) => ({ ...p, dal: e.target.value }))}
+                    className="ml-2 h-10 rounded-md border border-border-input bg-bg px-2 text-base text-text" /></label>
+                <label className="text-sm font-semibold text-text-muted">al
+                  <input type="date" value={libero.al} min={libero.dal} max={oggiServizio} onChange={(e) => e.target.value && setLibero((p) => ({ ...p, al: e.target.value }))}
+                    className="ml-2 h-10 rounded-md border border-border-input bg-bg px-2 text-base text-text" /></label>
+              </div>
+            )}
             <span className="flex-1" />
-            {giorni === 1 && responsabile && (
+            {oggi && responsabile && (
               <Pulsante variante="primario" taglia="md" icona={<Vault size={18} weight="bold" aria-hidden="true" />} onClick={() => setChiusura(true)} disabled={!r}>
                 Chiusura fiscale
               </Pulsante>
@@ -111,10 +148,12 @@ export function Cassa() {
           {errore && <p role="alert" className="rounded-lg border border-danger px-4 py-3">{errore} <button type="button" className="ml-2 underline" onClick={() => void carica()}>Riprova</button></p>}
           {!r ? <div className="grid h-40 place-items-center"><Spinner /></div> : (<>
             <section aria-label="Numeri principali" className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border md:grid-cols-4">
-              <Kpi etichetta="Incasso" valore={euro(r.incassoCents)} grande />
-              <Kpi etichetta="Coperti" valore={String(r.coperti)} nota={r.coperti ? `${euro(r.aCopertoCents)} a coperto` : undefined} />
-              <Kpi etichetta="Conti chiusi" valore={String(r.conti)} nota={r.conti ? `${euro(r.contoMedioCents)} di media` : undefined} />
-              <Kpi etichetta="Ancora aperti" valore={euro(r.aperti.valoreCents)} nota={`${r.aperti.tavoli} tavoli · ${r.aperti.coperti} coperti`} />
+              <Kpi etichetta="Incasso" valore={euro(r.incassoCents)} grande confronto={variazione(r.incassoCents, rp?.incassoCents)} />
+              <Kpi etichetta="Coperti" valore={String(r.coperti)} nota={r.coperti ? `${euro(r.aCopertoCents)} a coperto` : undefined} confronto={variazione(r.coperti, rp?.coperti)} />
+              <Kpi etichetta="Conti chiusi" valore={String(r.conti)} nota={r.conti ? `${euro(r.contoMedioCents)} di media` : undefined} confronto={variazione(r.contoMedioCents, rp?.contoMedioCents)} confrontoSu="conto medio" />
+              {oggi
+                ? <Kpi etichetta="Ancora aperti" valore={euro(r.aperti.valoreCents)} nota={`${r.aperti.tavoli} tavoli · ${r.aperti.coperti} coperti`} />
+                : <Kpi etichetta="Periodo prima" valore={rp ? euro(rp.incassoCents) : '–'} nota={`${etichettaPeriodo(prima)}${rp ? ` · ${rp.coperti} coperti` : ''}`} />}
             </section>
 
             <div className="grid gap-6 lg:grid-cols-3">
@@ -176,10 +215,10 @@ export function Cassa() {
               </Pannello>
             </div>
 
-            <Pannello titolo={giorni === 1 ? 'Incasso per ora' : 'Incasso per giorno'}>
-              <Colonne punti={giorni === 1
+            <Pannello titolo={unGiorno ? 'Incasso per ora' : 'Incasso per giorno'}>
+              <Colonne punti={unGiorno
                 ? oreServizio(r.perOra).map((x) => ({ etichetta: `${x.ora}`, valore: x.incassoCents }))
-                : r.perGiorno.map((x) => ({ etichetta: x.giorno.slice(8) + '/' + x.giorno.slice(5, 7), valore: x.incassoCents }))} />
+                : r.perGiorno.map((x) => ({ etichetta: etichettaGiorno(x.giorno), valore: x.incassoCents }))} />
             </Pannello>
 
             <div className="grid gap-6 lg:grid-cols-2">
@@ -202,7 +241,7 @@ export function Cassa() {
               </Pannello>
             </div>
 
-            <Pannello titolo={`Scontrini${giorni === 1 ? ' di oggi' : ''}`}>
+            <Pannello titolo={`Scontrini${oggi ? ' di oggi' : ''}`}>
               {scontrini.some((d) => d.stato === 'emesso') && (
                 <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border pb-3">
                   {scelti ? (
@@ -230,7 +269,7 @@ export function Cassa() {
                           {d.tipo === 'reso' ? 'Reso' : d.rtDocNumero ? `N. ${d.rtZNumero ?? '–'}-${String(d.rtDocNumero).padStart(4, '0')}` : 'Scontrino'}{d.tipo === 'reso' ? (d.rtDocNumero ? ` n. ${d.rtZNumero}-${String(d.rtDocNumero).padStart(4, '0')}` : '') : ` · ${nomeTavolo(d.comandaId)}`}
                         </span>
                         <span className="block text-sm text-text-muted">
-                          {giorni === 1 ? ora(d.createdAt) : new Date(d.createdAt).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                          {unGiorno ? ora(d.createdAt) : new Date(d.createdAt).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                           {' · '}{d.pagamenti.map((p) => PAGAMENTI[p.tipo]).join(' + ')}
                           {d.scontoCents ? ` · sconto ${euro(d.scontoCents)}` : ''}
                           {d.stato === 'annullato' ? ' · annullato' : ''}
@@ -243,7 +282,7 @@ export function Cassa() {
                       {d.stato === 'emesso' && d.tipo === 'documento_commerciale' && responsabile && (
                         <Pulsante taglia="md" onClick={() => setReso(d)}>Reso</Pulsante>
                       )}
-                      {d.stato === 'emesso' && d.tipo === 'documento_commerciale' && giorni === 1 && responsabile && (
+                      {d.stato === 'emesso' && d.tipo === 'documento_commerciale' && oggi && responsabile && (
                         <Pulsante taglia="md" icona={<ArrowCounterClockwise size={16} weight="bold" aria-hidden="true" />} onClick={() => setAnnulla(d)}>Annulla</Pulsante>
                       )}
                     </li>
@@ -351,10 +390,15 @@ function FoglioChiusura({ totali, incasso, aperti, onChiudi }: { totali: object;
   );
 }
 
-function Kpi({ etichetta, valore, nota, grande }: { etichetta: string; valore: string; nota?: string; grande?: boolean }) {
+function Kpi({ etichetta, valore, nota, grande, confronto, confrontoSu }: {
+  etichetta: string; valore: string; nota?: string; grande?: boolean; confronto?: { testo: string; su: boolean }; confrontoSu?: string;
+}) {
   return (
     <div className="bg-surface px-4 py-4">
-      <p className="text-sm font-semibold text-text-muted">{etichetta}</p>
+      <p className="flex items-baseline gap-2 text-sm font-semibold text-text-muted">{etichetta}
+        {confronto && <span className={`rounded-pill px-2 py-0.5 text-xs font-bold ${confronto.su ? 'bg-[color-mix(in_srgb,var(--c-success)_18%,transparent)] text-success' : 'bg-[color-mix(in_srgb,var(--c-danger)_18%,transparent)] text-danger'}`}
+          title="Rispetto al periodo prima">{confronto.testo}{confrontoSu ? ` ${confrontoSu}` : ''}</span>}
+      </p>
       <p className={`mt-1 font-bold tabular-nums tracking-tight ${grande ? 'text-3xl text-accent' : 'text-2xl'}`}>{valore}</p>
       {nota && <p className="mt-0.5 text-sm text-text-muted">{nota}</p>}
     </div>

@@ -1,6 +1,7 @@
 // Livello dati sul database vero (Supabase).
 // Letture: dalla cache locale, aggiornata all'avvio e a ogni cambiamento (Realtime).
 // Scritture: funzioni del server (RPC) o tabelle protette da RLS; poi la cache si ricarica.
+import { istantiPeriodo, piuGiorni as piuGiorniIso, type Periodo } from '@gr/core';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   ErroreDominio, nuovaRiga, preparaAnnullo, preparaChiusura, preparaIncasso, preparaInvio, preparaPreconto, preparaStorno,
@@ -403,19 +404,21 @@ export class SupabaseDataLayer implements DataLayer {
     await this.caricaServizio();
   }
 
-  async datiPeriodo(giorni: number) {
-    const { data: oggi, error } = await this.sb.rpc('giorno_servizio', { p_locale: this.localeId });
-    if (error) errore(error);
-    const d = new Date(`${oggi}T12:00:00`); d.setDate(d.getDate() - (giorni - 1));
-    const dal = d.toISOString().slice(0, 10);
-    const comande = await this.tutte(() => this.sb.from('comande').select('*').gte('giorno_servizio', dal).order('aperta_at'));
+  async datiPeriodo(periodo: number | Periodo) {
+    let p: Periodo;
+    if (typeof periodo === 'number') {
+      const { data: oggi, error } = await this.sb.rpc('giorno_servizio', { p_locale: this.localeId });
+      if (error) errore(error);
+      p = { dal: piuGiorniIso(oggi as string, -(periodo - 1)), al: oggi as string };
+    } else p = periodo;
+    const comande = await this.tutte(() => this.sb.from('comande').select('*').gte('giorno_servizio', p.dal).lte('giorno_servizio', p.al).order('aperta_at'));
     const ids = comande.map((c) => c.id);
     const righe: Riga[] = [];
     for (let i = 0; i < ids.length; i += 150) {
       righe.push(...await this.tutte(() => this.sb.from('righe_comanda').select('*').in('comanda_id', ids.slice(i, i + 150)).order('created_at')));
     }
-    const inizio = new Date(`${dal}T05:00:00`).toISOString();
-    const documenti = await this.tutte(() => this.sb.from('documenti').select('*, righe_documento(*), pagamenti(*)').gte('created_at', inizio).order('created_at'));
+    const { da, a } = istantiPeriodo(p);
+    const documenti = await this.tutte(() => this.sb.from('documenti').select('*, righe_documento(*), pagamenti(*)').gte('created_at', da.toISOString()).lt('created_at', a.toISOString()).order('created_at'));
     return { comande: comande.map(this.mappaComanda), righe: righe.map(this.mappaRiga), documenti: documenti.map(this.mappaDocumento) };
   }
 
