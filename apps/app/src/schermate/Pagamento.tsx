@@ -51,9 +51,11 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
   const posLista = setup.impostazioni?.pos ?? [];
   const [posId, setPosId] = useState<string | undefined>(() => (posLista.find((p) => p.collegato) ?? posLista[0])?.id);
   const pos = posLista.find((p) => p.id === posId);
+  /** POS collegato usato a mano (collegamento giù): si registra sullo stesso POS senza chiamarlo. */
+  const [manuale, setManuale] = useState(false);
   const [attesaPos, setAttesaPos] = useState<{ nome: string; importo: number } | null>(null);
   const [dubbioPos, setDubbioPos] = useState<{ nome: string; importo: number; risolvi: (ok: boolean) => void } | null>(null);
-  const posComandabile = !!pos?.collegato && (inTauri() || modalita === 'demo');
+  const posComandabile = !!pos?.collegato && !manuale && (inTauri() || modalita === 'demo');
   const [mancia, setMancia] = useState<Mancia>({ k: 'no' });
   const [manciaLibera, setManciaLibera] = useState(false);
 
@@ -192,13 +194,22 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
       {scelta.k === 'metodo' && scelta.m.id === 'carta' && posLista.length > 0 && (
         <div>
           <div role="radiogroup" aria-label="Quale POS" className="flex flex-wrap gap-2">
-            {posLista.map((p) => (
-              <button key={p.id} type="button" role="radio" aria-checked={posId === p.id} onClick={() => setPosId(p.id)}
-                className={`premibile h-10 rounded-pill px-4 text-sm font-semibold ${posId === p.id ? 'bg-accent text-on-accent' : 'border border-border bg-bg'}`}>
-                {p.nome}{p.collegato ? ' · collegato' : ''}
-              </button>
-            ))}
+            {posLista.flatMap((p) => {
+              const tasto = (aMano: boolean) => {
+                const on = posId === p.id && (manuale === aMano || !p.collegato);
+                const grande = p.collegato && !aMano;
+                return (
+                  <button key={`${p.id}${aMano ? ':mano' : ''}`} type="button" role="radio" aria-checked={on}
+                    onClick={() => { setPosId(p.id); setManuale(aMano); }}
+                    className={`premibile rounded-pill font-semibold ${grande ? 'h-12 px-5 text-base' : 'h-10 px-4 text-sm'} ${on ? 'bg-accent text-on-accent' : 'border border-border bg-bg'}`}>
+                    {p.nome}{grande ? ' · collegato' : aMano ? ' manuale' : ''}
+                  </button>
+                );
+              };
+              return p.collegato ? [tasto(false), tasto(true)] : [tasto(false)];
+            })}
           </div>
+          {pos?.collegato && manuale && <p className="mt-1.5 text-xs text-text-muted">Collegamento non usato: batti tu l’importo sul POS {pos.nome}, poi incassa qui. Nel report risulta su {pos.nome}.</p>}
           {pos?.nota && <p className="mt-1.5 text-xs text-text-muted">{pos.nome}: {pos.nota}</p>}
         </div>
       )}
