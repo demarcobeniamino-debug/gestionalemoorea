@@ -8,15 +8,15 @@ import { Foglio, Pulsante } from '../ui/primitivi';
 
 type Vista = 'menu' | 'sposta' | 'unisci' | 'piatti' | 'piatti-dove' | 'annulla' | 'proforma' | 'ristampa';
 
-export function AzioniTavolo({ comanda, aperto, onChiudi, onSpostata }: {
-  comanda: Comanda; aperto: boolean; onChiudi: () => void; onSpostata?: (nuovaComandaId: string) => void;
+export function AzioniTavolo({ comanda, aperto, onChiudi, onSpostata, vistaIniziale = 'menu' }: {
+  comanda: Comanda; aperto: boolean; onChiudi: () => void; onSpostata?: (nuovaComandaId: string) => void; vistaIniziale?: 'menu' | 'ristampa';
 }) {
   const { db } = useApp();
   const { esegui, inCorso } = useAzione();
   const { setup, aperte, righe } = useDati((d) => ({ setup: d.setup(), aperte: d.comandeAperte(), righe: d.righe(comanda.id) }));
-  const [vista, setVista] = useState<Vista>('menu');
+  const [vista, setVista] = useState<Vista>(vistaIniziale);
   const [scelte, setScelte] = useState<string[]>([]);
-  const chiudi = () => { setVista('menu'); setScelte([]); onChiudi(); };
+  const chiudi = () => { setVista(vistaIniziale); setScelte([]); onChiudi(); };
   const numero = (tavoloId: string | null) => setup.tavoli.find((t) => t.id === tavoloId)?.numero ?? '?';
   const altri = aperte.filter((c) => c.id !== comanda.id && c.tavoloId);
   const occupati = aperte.flatMap((c) => [c.tavoloId, ...(c.tavoliUniti ?? [])]).filter((x): x is string => !!x);
@@ -188,7 +188,7 @@ function ListaAperti({ comande, numero, conto, onScegli }: {
             <button type="button" onClick={() => onScegli(c)} className="premibile flex w-full items-center gap-3 rounded-md bg-bg p-3 text-left">
               <span className="grid h-11 w-11 flex-none place-items-center rounded-md bg-tavolo-occupato text-lg font-bold text-on-tavolo">{numero(c.tavoloId)}</span>
               <span className="flex-1">
-                <span className="block font-semibold">{c.coperti} coperti · {c.operatore || 'n.d.'}</span>
+                <span className="block font-semibold">{c.coperti ? `${c.coperti} coperti` : "bar"} · {c.operatore || 'n.d.'}</span>
                 <span className="block text-sm text-text-muted">{righe.length} righe</span>
               </span>
             </button>

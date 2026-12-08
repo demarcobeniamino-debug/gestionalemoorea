@@ -285,8 +285,8 @@ export function preparaReso(s: Setup, d: Documento, scelte: { indice: number; qu
 }
 
 /** Ristampa della comanda per un reparto (o per tutti): i piatti già mandati e non stornati, con la scritta RISTAMPA. */
-export function preparaRistampa(s: Setup, c: Comanda, righe: RigaComanda[], quando: string, centroId?: string) {
-  const inviate = righe.filter((r) => !['da_inviare', 'in_attesa_marcia', 'stornata'].includes(r.stato) && r.centroProduzioneId && (!centroId || r.centroProduzioneId === centroId));
+export function preparaRistampa(s: Setup, c: Comanda, righe: RigaComanda[], quando: string, centroId?: string, righeIds?: string[]) {
+  const inviate = righe.filter((r) => !['da_inviare', 'in_attesa_marcia', 'stornata'].includes(r.stato) && r.centroProduzioneId && (!centroId || r.centroProduzioneId === centroId) && (!righeIds || righeIds.includes(r.id)));
   const { numero, sala } = tavoloLabel(s, c);
   const perCentro = new Map<string, RigaComanda[]>();
   for (const r of inviate) perCentro.set(r.centroProduzioneId!, [...(perCentro.get(r.centroProduzioneId!) ?? []), r]);

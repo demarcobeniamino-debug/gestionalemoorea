@@ -335,10 +335,17 @@ export class SupabaseDataLayer implements DataLayer {
     await this.caricaServizio();
   }
 
-  async ristampa(comandaId: string, key: string, centroId?: string) {
+  async cambiaCoperti(comandaId: string, coperti: number) {
+    const { data, error } = await this.sb.from('comande').update({ coperti: Math.max(0, Math.min(99, Math.round(coperti))) }).eq('id', comandaId).in('stato', ['aperta', 'preconto']).select('id');
+    if (error) errore(error);
+    if (!data?.length) throw new ErroreDominio('Conto già chiuso: i coperti non si cambiano più');
+    await this.caricaServizio();
+  }
+
+  async ristampa(comandaId: string, key: string, centroId?: string, righeIds?: string[]) {
     const c = this.comanda(comandaId);
     if (!c) throw new ErroreDominio('Comanda inesistente');
-    const lavori = preparaRistampa(this._setup, c, this.righe(comandaId), new Date().toISOString(), centroId);
+    const lavori = preparaRistampa(this._setup, c, this.righe(comandaId), new Date().toISOString(), centroId, righeIds);
     for (const [i, l] of lavori.entries()) {
       const { error } = await this.sb.rpc('accoda_lavoro', { p_locale: this.localeId, p_stampante: l.stampanteId, p_tipo: 'comanda', p_payload: { ticket: l.ticket }, p_key: `${key}:${i + 1}` });
       if (error) errore(error);

@@ -99,7 +99,9 @@ export interface DataLayer {
   /** Reso parziale di uno scontrino: righe e quantità scelte, rimborso in contanti o sulla carta. */
   resoDocumento(documentoId: string, scelte: { indice: number; quantita: number }[], rimborso: 'contanti' | 'carta', idempotencyKey: string, operatore?: Operatore): Promise<void>;
   /** Ristampa della comanda per un reparto (o tutti). */
-  ristampa(comandaId: string, idempotencyKey: string, centroId?: string): Promise<void>;
+  ristampa(comandaId: string, idempotencyKey: string, centroId?: string, righeIds?: string[]): Promise<void>;
+  /** Coperti del conto (0 = bar, niente coperto). */
+  cambiaCoperti(comandaId: string, coperti: number): Promise<void>;
   /** Annulla un conto aperto senza scontrini (prove, tavolo aperto per errore). Il tavolo torna libero. */
   annullaComanda(comandaId: string, motivo: string, idempotencyKey: string, operatore?: Operatore, avvisaReparti?: boolean): Promise<void>;
   /** Chiude il conto come proforma: niente scontrino né incasso, i prodotti escono dal magazzino. */
@@ -495,11 +497,15 @@ export class FakeDataLayer implements DataLayer {
     });
   }
 
-  async ristampa(comandaId: string, key: string, centroId?: string) {
+  async cambiaCoperti(comandaId: string, coperti: number) {
+    const c = this.comandaAperta(comandaId); c.coperti = Math.max(0, Math.min(99, Math.round(coperti))); c.version++; this.emit();
+  }
+
+  async ristampa(comandaId: string, key: string, centroId?: string, righeIds?: string[]) {
     this.idem(key, () => {
       const c = this._comande.get(comandaId);
       if (!c) throw new ErroreDominio('Comanda inesistente');
-      preparaRistampa(this.s, c, this.righe(comandaId), this.now().toISOString(), centroId)
+      preparaRistampa(this.s, c, this.righe(comandaId), this.now().toISOString(), centroId, righeIds)
         .forEach((l, i) => this.nuovoLavoro({ tipo: 'comanda', stampanteId: l.stampanteId, idempotencyKey: `${key}:${i + 1}`, comandaId, ticket: l.ticket }));
       return true;
     });

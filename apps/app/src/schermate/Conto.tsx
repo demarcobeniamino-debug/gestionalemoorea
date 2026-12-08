@@ -100,7 +100,7 @@ export function Conto() {
 
   return (
     <div className="flex h-full flex-col bg-bg text-text">
-      <Testata indietro={`/comanda/${comanda.id}`} titolo={`Conto · ${nomeConto(setup, comanda)}`} sotto={comanda.tavoloId ? `${comanda.coperti} coperti` : undefined} />
+      <Testata indietro={`/comanda/${comanda.id}`} titolo={`Conto · ${nomeConto(setup, comanda)}`} sotto={comanda.tavoloId ? (comanda.coperti ? `${comanda.coperti} coperti` : "bar · senza coperto") : undefined} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         <section aria-label="Dividi il conto" className="flex min-w-0 flex-none flex-col gap-5 p-4 md:flex-1 md:overflow-y-auto md:p-6">
           <div role="radiogroup" aria-label="Come si paga" className="flex w-max gap-1 rounded-pill bg-surface p-1">
@@ -154,7 +154,30 @@ export function Conto() {
                   <span className="flex items-center gap-2">{euro(importoRiga(r), false)}{!emessi.length && <Trash size={16} weight="bold" aria-hidden className="text-text-muted" />}</span>
                 </button>
               ))}
-              {conto.copertoCents > 0 && <div className="flex justify-between text-[15px] tabular-nums text-text-muted"><span>{comanda.coperti} × Coperto</span><span>{euro(conto.copertoCents, false)}</span></div>}
+              {comanda.tavoloId && setup.locale.copertoCents > 0 && (
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[15px] tabular-nums text-text-muted">
+                  {comanda.coperti > 0
+                    ? <span>{comanda.coperti} × Coperto</span>
+                    : <span className="font-semibold text-success">Bar · senza coperto</span>}
+                  <span className="flex items-center gap-2">
+                    {!emessi.length && (
+                      <span className="flex items-center gap-1" role="group" aria-label="Coperti">
+                        <button type="button" aria-label="Un coperto in meno" disabled={comanda.coperti <= 0}
+                          onClick={() => void esegui(() => db.cambiaCoperti(comanda.id, comanda.coperti - 1))}
+                          className="premibile grid h-9 w-9 place-items-center rounded-md bg-surface-2 text-lg font-bold text-text disabled:opacity-40">−</button>
+                        <button type="button" aria-label="Un coperto in più"
+                          onClick={() => void esegui(() => db.cambiaCoperti(comanda.id, comanda.coperti + 1))}
+                          className="premibile grid h-9 w-9 place-items-center rounded-md bg-surface-2 text-lg font-bold text-text">+</button>
+                        {comanda.coperti > 0 && (
+                          <button type="button" onClick={() => void esegui(() => db.cambiaCoperti(comanda.id, 0), 'Coperto tolto: è un tavolo bar')}
+                            className="premibile ml-1 h-9 rounded-md border border-border px-3 text-sm font-bold text-text">Bar: togli coperto</button>
+                        )}
+                      </span>
+                    )}
+                    {conto.copertoCents > 0 && <span>{euro(conto.copertoCents, false)}</span>}
+                  </span>
+                </div>
+              )}
             </div>
             <div className="flex-1" />
             {scontoVisto > 0 && (

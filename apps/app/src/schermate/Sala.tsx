@@ -61,6 +61,8 @@ export function Sala() {
   const [salaId, setSalaId] = useState(sale[0]?.id);
   const [daAprire, setDaAprire] = useState<Tavolo | null>(null);
   const [coperti, setCoperti] = useState(2);
+  /** Bar: si contano le persone ma il coperto non si paga. */
+  const [bar, setBar] = useState(false);
   /** Unisci tavoli prima di aprire: i tavoli liberi scelti (il primo è quello del conto). */
   const [unendo, setUnendo] = useState<string[] | null>(null);
   const [uniti, setUniti] = useState<string[]>([]);
@@ -144,7 +146,8 @@ export function Sala() {
     void esegui(async () => {
       const c = await db.apriTavolo(daAprire.id, coperti, operatore, pren || undefined);
       if (uniti.length) await db.unisciTavoli(c.id, uniti);
-      setUniti([]);
+      if (bar) await db.cambiaCoperti(c.id, 0);
+      setUniti([]); setBar(false);
       setDaAprire(null);
       nav(`/comanda/${c.id}`);
     });
@@ -238,13 +241,13 @@ export function Sala() {
                   const etichetta = i.stato === 'libero' ? `Tavolo ${t.numero}, libero, ${t.posti} posti`
                     : pt ? `Tavolo ${t.numero}, prenotato alle ${ora2(pt.inizio)} per ${pt.nome}, ${pt.coperti} persone`
                     : unitoA ? `Tavolo ${t.numero}, unito al tavolo ${unitoA}`
-                    : `Tavolo ${t.numero}, ${NOME_STATO[i.stato].toLowerCase()}, ${i.comanda!.coperti} coperti, ${i.minuti} minuti, ${euro(i.totale!)}`;
+                    : `Tavolo ${t.numero}, ${NOME_STATO[i.stato].toLowerCase()}, ${i.comanda!.coperti ? `${i.comanda!.coperti} coperti` : "bar senza coperto"}, ${i.minuti} minuti, ${euro(i.totale!)}`;
                   return (
                     <button key={t.id} type="button" onClick={() => tocca(t)} aria-label={etichetta} aria-pressed={unendo ? !!scelto : undefined}
                       className={`premibile flex h-[92px] flex-col justify-between rounded-xl p-2.5 text-left tabular-nums ${scelto ? 'bg-accent text-on-accent ring-4 ring-accent/40' : STILE[i.stato]} ${unendo && i.comanda ? 'opacity-40' : ''}`}>
                       <span className="flex items-start justify-between">
                         <b className="text-[28px] font-bold leading-none tracking-tight">{t.numero}</b>
-                        {i.comanda && !unitoA && <span className="text-xs font-bold">{i.comanda.coperti}p</span>}
+                        {i.comanda && !unitoA && <span className="text-xs font-bold">{i.comanda.coperti ? `${i.comanda.coperti}p` : "bar"}</span>}
                       </span>
                       <span className="truncate text-xs font-semibold">
                         {unitoA ? `con ${unitoA}` : i.stato === 'libero' ? <span className={scelto ? '' : 'text-text-muted'}>{t.posti} posti</span>
@@ -269,7 +272,7 @@ export function Sala() {
                     ? `Tavolo ${t.numero}, libero, ${t.posti} posti`
                     : pt ? `Tavolo ${t.numero}, prenotato alle ${ora2(pt.inizio)} per ${pt.nome}, ${pt.coperti} persone`
                     : unitoA ? `Tavolo ${t.numero}, unito al tavolo ${unitoA}`
-                    : `Tavolo ${t.numero}, ${NOME_STATO[i.stato].toLowerCase()}, ${i.comanda!.coperti} coperti, ${i.minuti} minuti, ${euro(i.totale!)}`;
+                    : `Tavolo ${t.numero}, ${NOME_STATO[i.stato].toLowerCase()}, ${i.comanda!.coperti ? `${i.comanda!.coperti} coperti` : "bar senza coperto"}, ${i.minuti} minuti, ${euro(i.totale!)}`;
                   return (
                     <button key={t.id} type="button" onClick={() => tocca(t)} aria-label={etichetta} aria-pressed={unendo ? !!scelto : undefined}
                       className={`premibile absolute flex flex-col items-center justify-center gap-0.5 tabular-nums ${tondo ? 'rounded-pill' : 'rounded-lg'} ${scelto ? 'bg-accent text-on-accent ring-4 ring-accent/40' : STILE[i.stato]} ${unendo && i.comanda ? 'opacity-40' : ''}`}
@@ -321,7 +324,7 @@ export function Sala() {
                     className="premibile flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left hover:bg-surface-2">
                     <span className={`grid h-11 min-w-11 flex-none place-items-center rounded-md px-1.5 text-base font-bold ${STILE[i.stato]}`}>{numeriTavolo(db.setup(), c)}</span>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[15px] font-semibold">{c.coperti} coperti · {c.operatore || 'n.d.'}</span>
+                      <span className="truncate text-[15px] font-semibold">{c.coperti ? `${c.coperti} coperti` : "bar"} · {c.operatore || 'n.d.'}</span>
                       <span className="text-sm text-text-muted">{i.stato === 'conto' ? 'Conto chiesto' : i.stato === 'ritardo' ? 'Piatti in ritardo' : `Aperto da ${i.minuti} min`}</span>
                     </span>
                     <span className="text-[15px] font-semibold tabular-nums">{euro(i.totale!)}</span>
@@ -351,7 +354,7 @@ export function Sala() {
           <VoceAltro icona={<UserSwitch size={24} weight="bold" aria-hidden />} testo={`Cambia operatore (${operatore?.nome ?? ''})`} onClick={() => { setOperatore(null); nav('/accesso'); }} />
         </div>
       </Foglio>
-      <Foglio aperto={!!daAprire} onChiudi={() => { setDaAprire(null); setUniti([]); }} titolo={uniti.length ? `Apri i tavoli ${[daAprire?.numero, ...uniti.map((id) => tavoli.find((t) => t.id === id)?.numero)].join(' + ')}` : `Apri il tavolo ${daAprire?.numero ?? ''}`}>
+      <Foglio aperto={!!daAprire} onChiudi={() => { setDaAprire(null); setUniti([]); setBar(false); }} titolo={uniti.length ? `Apri i tavoli ${[daAprire?.numero, ...uniti.map((id) => tavoli.find((t) => t.id === id)?.numero)].join(' + ')}` : `Apri il tavolo ${daAprire?.numero ?? ''}`}>
         {(() => {
           const scelte = daSedere.filter((p) => p.id === pren || !p.tavoloId || p.tavoloId === daAprire?.id || !tavoli.some((t) => t.id === p.tavoloId));
           const p = prenotazioni.find((x) => x.id === pren);
@@ -392,6 +395,12 @@ export function Sala() {
               className={`premibile h-11 min-w-11 rounded-pill px-3 text-base font-semibold ${coperti === n ? 'bg-accent text-on-accent' : 'border border-border bg-bg'}`}>{n}</button>
           ))}
         </div>
+        <button type="button" aria-pressed={bar} onClick={() => setBar((b) => !b)}
+          className={`premibile mb-5 flex min-h-touch w-full items-center justify-between gap-3 rounded-md px-4 py-2 text-left ${bar ? 'bg-accent text-on-accent' : 'border border-border bg-bg'}`}>
+          <span><span className="block text-base font-bold">Bar · senza coperto</span>
+            <span className={`block text-sm ${bar ? '' : 'text-text-muted'}`}>{bar ? `${coperti} persone, il coperto non si paga` : 'Tocca se si siedono solo per bere'}</span></span>
+          <span aria-hidden className={`grid h-7 w-7 flex-none place-items-center rounded-full border-2 ${bar ? 'border-on-accent bg-on-accent text-accent' : 'border-border'}`}>{bar ? '✓' : ''}</span>
+        </button>
         <Pulsante variante="primario" taglia="xl" className="w-full" caricamento={inCorso} onClick={apri}>
           {pren ? `Apri per ${prenotazioni.find((x) => x.id === pren)?.nome ?? ''}` : 'Apri e prendi la comanda'}
         </Pulsante>

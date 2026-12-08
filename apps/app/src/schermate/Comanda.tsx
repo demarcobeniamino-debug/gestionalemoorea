@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { ArrowCounterClockwise, ArrowsLeftRight, BellRinging, ChatCircleText, Check, Lightning, Minus, Pause, PencilSimpleLine, Plus, Prohibit, Star, Trash, UserCircle, Warning } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowsLeftRight, Printer, BellRinging, ChatCircleText, Check, Lightning, Minus, Pause, PencilSimpleLine, Plus, Prohibit, Star, Trash, UserCircle, Warning } from '@phosphor-icons/react';
 import {
   nomeConto, menuFisso, gruppiScelta, richiedeScelta, sceltaMancante, tocca,
   ALLERGENI_ETICHETTA, calcolaConto, euro, importoRiga, nomeCliente, nomePortata,
@@ -56,6 +56,7 @@ export function ComandaSchermata() {
   const [storno, setStorno] = useState<RigaComanda | null>(null);
   const [allergeniAperto, setAllergeniAperto] = useState(false);
   const [azioniAperte, setAzioniAperte] = useState(false);
+  const [rinvioAperto, setRinvioAperto] = useState(false);
   const [riepilogoMobile, setRiepilogoMobile] = useState(false);
   const [ultima, setUltima] = useState<string | null>(null);
   /** Ultimo piatto toccato: per "Annulla" se il cliente ci ripensa o il tocco era sbagliato. */
@@ -234,7 +235,7 @@ export function ComandaSchermata() {
 
   return (
     <div className="flex h-full flex-col bg-bg text-text">
-      <Testata indietro="/sala" titolo={titolo} sotto={`${alBanco ? '' : `${comanda.coperti} coperti · `}${comanda.operatore || operatore?.nome || ''}`}>
+      <Testata indietro="/sala" titolo={titolo} sotto={`${alBanco ? '' : (comanda.coperti ? `${comanda.coperti} coperti · ` : "bar · ")}${comanda.operatore || operatore?.nome || ''}`}>
         <button type="button" onClick={() => setClienteAperto(true)} aria-label={cliente ? `Cliente: ${nomeCliente(cliente)}` : 'Collega un cliente'}
           className={`premibile flex h-10 max-w-[12rem] flex-none items-center gap-1.5 rounded-md px-3 text-sm font-bold ${cliente ? 'bg-surface-2 text-accent ring-1 ring-accent' : 'border border-border bg-surface-2'}`}>
           <UserCircle size={18} weight={cliente ? 'fill' : 'bold'} aria-hidden /><span className="hidden truncate xl:inline">{cliente ? nomeCliente(cliente) : 'Cliente'}</span>
@@ -242,6 +243,11 @@ export function ComandaSchermata() {
         <button type="button" onClick={() => setMessaggioAperto(true)} aria-label="Messaggio ai reparti"
           className="premibile flex h-10 flex-none items-center gap-1.5 rounded-md border border-border bg-surface-2 px-3 text-sm font-bold">
           <ChatCircleText size={18} weight="bold" aria-hidden /><span className="hidden xl:inline">Messaggio</span>
+        </button>
+        <button type="button" onClick={() => setRinvioAperto(true)} aria-label="Rinvia la comanda (ristampa)"
+          disabled={!righe.some((r) => !['da_inviare', 'in_attesa_marcia', 'stornata'].includes(r.stato))}
+          className="premibile flex h-10 flex-none items-center gap-1.5 rounded-md border border-border bg-surface-2 px-3 text-sm font-bold disabled:opacity-40">
+          <Printer size={16} weight="bold" aria-hidden /><span className="hidden xl:inline">Rinvia</span>
         </button>
         <button type="button" onClick={() => setAzioniAperte(true)} aria-label="Sposta, unisci o dividi il tavolo"
           className="premibile flex h-10 flex-none items-center gap-1.5 rounded-md border border-border bg-surface-2 px-3 text-sm font-bold">
@@ -384,6 +390,7 @@ export function ComandaSchermata() {
       <FoglioRigaNuova riga={rigaNuova ? righe.find((x) => x.id === rigaNuova.id) ?? null : null} onChiudi={() => setRigaNuova(null)} />
 
       <AzioniTavolo comanda={comanda} aperto={azioniAperte} onChiudi={() => setAzioniAperte(false)} />
+      <AzioniTavolo comanda={comanda} aperto={rinvioAperto} onChiudi={() => setRinvioAperto(false)} vistaIniziale="ristampa" />
       <FoglioVoceLibera aperto={liberaAperta} portataIniziale={portata} descrizioneIniziale={cerca.trim()} onChiudi={() => setLiberaAperta(false)} onAggiungi={aggiungiLibera} />
       <FoglioMessaggio aperto={messaggioAperto} comanda={comanda} onChiudi={() => setMessaggioAperto(false)} />
       <FoglioClienteTavolo aperto={clienteAperto} comanda={comanda} onChiudi={() => setClienteAperto(false)} />
@@ -541,8 +548,16 @@ export function FoglioRigaInviata({ riga, onChiudi, conferma }: { riga: RigaComa
     if (ok) chiudi();
   };
 
+  const reparto2 = riga?.centroProduzioneId ? setup.centri.find((c) => c.id === riga.centroProduzioneId) : undefined;
+  const rinviabile = !!riga && !!reparto2?.stampanteId && !['da_inviare', 'in_attesa_marcia', 'stornata'].includes(riga.stato);
   return (
     <Foglio aperto={!!riga} onChiudi={chiudi} titolo={riga?.descrizione ?? ''}>
+      {rinviabile && (
+        <Pulsante taglia="lg" className="mb-5 w-full" icona={<Printer size={20} weight="bold" aria-hidden />}
+          onClick={() => void esegui(async () => { await db.ristampa(riga!.comandaId, nuovaChiave(), undefined, [riga!.id]); chiudi(); }, `Rinviato a ${reparto2!.nome}: ${riga!.descrizione}`)}>
+          Rinvia questo piatto a {reparto2!.nome}
+        </Pulsante>
+      )}
       <section className="mb-6">
         <h3 className="mb-1 text-base font-bold">{riga?.omaggio ? 'Offerto dalla casa' : 'Offrire?'}</h3>
         <p className="mb-3 text-sm text-text-muted">{riga?.omaggio ? 'Il piatto è sul conto a 0 €. Puoi rimetterlo a pagamento.' : `Il piatto resta e si serve: sul conto vale 0 €. ${reparto ? `${reparto} non riceve niente.` : ''}`}</p>
