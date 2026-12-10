@@ -304,7 +304,7 @@ function FoglioSconto({ aperto, totaleCents, onChiudi, onApplica }: {
   return (
     <Foglio aperto={aperto} onChiudi={() => { setErrore(null); setPin(''); onChiudi(); }} titolo="Sconto sul conto">
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Percentuale">
-        {[5, 10, 15, 20, 50].map((p) => (
+        {[5, 10, 15, 20, 25, 30, 50].map((p) => (
           <button key={p} type="button" aria-pressed={pct === p && cents == null} onClick={() => { setPct(p); setCents(null); }}
             className={`premibile h-touch min-w-16 rounded-pill px-4 text-base font-bold ${pct === p && cents == null ? 'bg-accent text-on-accent' : 'border border-border bg-bg'}`}>{p}%</button>
         ))}
