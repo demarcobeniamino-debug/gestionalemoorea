@@ -63,7 +63,7 @@ export function ticketComanda(d: DatiTicketComanda): Ticket {
 export interface DatiPreconto {
   intestazione: string[];            // nome locale, città
   tavolo: string; coperti: number; operatore: string; quando: string;
-  righe: RigaComanda[]; copertoUnitarioCents: Cents; scontoCents: Cents; totaleCents: Cents;
+  righe: RigaComanda[]; copertoUnitarioCents: Cents; scontoCents: Cents; scontoEtichetta?: string; totaleCents: Cents;
   quote?: Cents[];
   /** Proforma: titolo e motivo al posto di "PRECONTO". */
   proforma?: { motivo: string; nome?: string };
@@ -87,7 +87,7 @@ export function ticketPreconto(d: DatiPreconto): Ticket {
   }
   for (const g of gruppi.values()) r.push({ k: 'coppia', sx: `${g.q} ${g.descr}`, dx: euro(g.imp, false) });
   if (d.coperti && d.copertoUnitarioCents) r.push({ k: 'coppia', sx: `${d.coperti} Coperto`, dx: euro(d.coperti * d.copertoUnitarioCents, false) });
-  if (d.scontoCents) r.push({ k: 'coppia', sx: 'Sconto', dx: '-' + euro(d.scontoCents, false) });
+  if (d.scontoCents) r.push({ k: 'coppia', sx: d.scontoEtichetta ? `Sconto ${d.scontoEtichetta}`.slice(0, 28) : 'Sconto', dx: '-' + euro(d.scontoCents, false) });
   r.push({ k: 'separatore' });
   r.push({ k: 'coppia', sx: 'TOTALE EUR', dx: euro(d.totaleCents, false), grassetto: true, doppiaAltezza: true });
   if (d.quote && d.quote.length > 1) r.push({ k: 'coppia', sx: `Alla romana (${d.quote.length})`, dx: euro(d.quote[0], false) });

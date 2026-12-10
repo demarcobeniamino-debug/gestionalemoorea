@@ -54,7 +54,7 @@ export function Conto() {
   const unitario = (r: RigaComanda) => r.prezzoUnitarioCents + r.varianti.reduce((t, v) => t + v.deltaCents, 0);
   const totaleSel = righe.reduce((t, r) => t + Math.round(unitario(r) * Math.min(sel[r.id] ?? 0, resti.righe.get(r.id) ?? 0)), 0) + copScelti * setup.locale.copertoCents;
   const restaSeparato = [...resti.righe.values()].some((q) => q > 0) || resti.coperti > 0;
-  // Sconto: sul conto unico e alla romana (si divide il totale già scontato). Separato: solo TheFork, sui piatti di chi paga.
+  // Sconto: sul conto unico e alla romana (si divide il totale già scontato). Separato: vedi scontoParte.
   const theFork = !!(sconto?.soloCibo && sconto.pct);
   const scontoTot = !sconto ? 0 : theFork ? scontoTheFork(setup, righe, sconto.pct!) : sconto.pct ? Math.round((conto.totaleCents * sconto.pct) / 100) : sconto.cents ?? 0;
   const scontoCents = modoEff !== 'separato' ? Math.min(scontoTot, conto.totaleCents) : 0;
@@ -62,8 +62,18 @@ export function Conto() {
   const prossima = modoEff === 'romana' ? (Array.from({ length: nQuote }, (_, i) => i + 1).find((i) => !quoteEmesse.some((d) => d.quota!.indice === i)) ?? null)
     : modoEff === 'separato' ? (restaSeparato ? 1 : null) : 1;
   const righeSel = righe.filter((r) => (sel[r.id] ?? 0) > 0).map((r) => ({ ...r, quantita: Math.min(sel[r.id] ?? 0, resti.righe.get(r.id) ?? 0) }));
-  const scontoParte = modoEff === 'separato' && theFork ? Math.min(scontoTheFork(setup, righeSel, sconto!.pct!), totaleSel) : 0;
-  const scontoVisto = modoEff === 'separato' ? (theFork ? Math.min(scontoTot, conto.totaleCents) : 0) : scontoCents;
+  // Separato: TheFork e sconto in % valgono sui piatti di chi paga; uno sconto in euro va a chi paga per primo dopo averlo messo
+  // (es. arrotondamento), finché non è usato tutto. Uno scontrino non può andare a zero.
+  const scontoEuroUsato = partiEmesse.reduce((t, d) => t + d.scontoCents, 0);
+  const scontoParteGrezzo = modoEff !== 'separato' || !sconto || totaleSel <= 0 ? 0
+    : theFork ? scontoTheFork(setup, righeSel, sconto.pct!)
+    : sconto.pct ? Math.round((totaleSel * sconto.pct) / 100)
+    : Math.max(0, (sconto.cents ?? 0) - scontoEuroUsato);
+  const scontoParte = Math.min(scontoParteGrezzo, Math.max(0, totaleSel - 1));
+  const scontoVisto = modoEff === 'separato' ? (sconto ? Math.min(scontoTot, conto.totaleCents) : 0) : scontoCents;
+  // Tavolata in cui qualcuno ha già pagato: quanto resta da pagare (per il proforma del resto).
+  const pagatoFinora = emessi.filter((d) => d.tipo === 'documento_commerciale').reduce((t, d) => t + d.totaleCents + d.scontoCents, 0);
+  const residuo = Math.max(0, conto.totaleCents - pagatoFinora);
   const daIncassare = modoEff === 'separato' ? totaleSel - scontoParte : prossima ? quote[prossima - 1] : 0;
 
   useEffect(() => {
@@ -185,16 +195,13 @@ export function Conto() {
                 <span>Sconto {sconto!.etichetta} <span className="font-normal text-text-muted">· {sconto!.da}</span></span><span>−{euro(scontoVisto, false)}</span>
               </div>
             )}
-            {modoEff === 'separato' && sconto && !theFork && (
-              <p className="mt-3 text-sm text-warning">Con il conto separato vale solo lo sconto TheFork: lo sconto “{sconto.etichetta}” non si applica.</p>
-            )}
             {modoEff === 'separato' && scontoParte > 0 && (
-              <p className="mt-1 text-sm text-text-muted tabular-nums">Chi paga ora: −{euro(scontoParte, false)} sui suoi piatti.</p>
+              <p className="mt-1 text-sm text-text-muted tabular-nums">Chi paga ora: −{euro(scontoParte, false)}{theFork || sconto?.pct ? ' sui suoi piatti' : ' (sconto in euro su questo conto)'}.</p>
             )}
             <div className="mt-4 flex items-baseline justify-between border-t border-border pt-3 tabular-nums">
               <span className="font-semibold">Totale</span><span className="text-xl font-bold">{euro(conto.totaleCents - scontoVisto)}</span>
             </div>
-            {!emessi.length && (modoEff !== 'separato' || sconto) && (
+            {(!emessi.length || (modoEff === 'separato' && !inCorso)) && (
               <button type="button" onClick={() => (sconto ? setSconto(null) : setScontoAperto(true))}
                 className="premibile mt-3 flex h-touch items-center justify-center gap-2 rounded-md border border-border text-sm font-semibold">
                 <Percent size={18} weight="bold" aria-hidden />{sconto ? 'Togli lo sconto' : 'Sconto'}
@@ -211,7 +218,7 @@ export function Conto() {
                 ))}
               </div>
             )}
-            {modoEff !== 'separato' && !emessi.length && !sconto && cliente && cliente.scontoPct > 0 && (
+            {!emessi.length && !sconto && cliente && cliente.scontoPct > 0 && (
               <button type="button" onClick={() => setSconto({ pct: cliente.scontoPct, etichetta: `${cliente.scontoPct}%`, da: `cliente ${nomeCliente(cliente)}` })}
                 className="premibile mt-2 flex h-touch items-center justify-center gap-2 rounded-md bg-surface-2 text-sm font-semibold text-accent">
                 <Percent size={18} weight="bold" aria-hidden />Sconto abituale di {nomeCliente(cliente)}: {cliente.scontoPct}%
@@ -236,6 +243,11 @@ export function Conto() {
           <PannelloPagamento comanda={comanda} cliente={cliente} daIncassare={daIncassare}
             etichetta={modoEff === 'romana' && prossima ? `Quota ${prossima}` : modoEff === 'separato' ? `Separato · conto ${partiEmesse.length + 1}` : 'Da incassare'}
             inStampa={!!inCorso} bloccato={!prossima || !!inCorso || !!daVerificare || righe.length === 0 || (modoEff === 'separato' && totaleSel <= 0)} onIncassa={incassa} />
+          {emessi.length > 0 && residuo > 0 && !inCorso && !daVerificare && (
+            <Pulsante taglia="lg" icona={<HandHeart size={20} weight="bold" aria-hidden />} onClick={() => setSenzaIncasso('proforma')}>
+              Chiudi il resto senza incasso (proforma · {euro(residuo, false)})
+            </Pulsante>
+          )}
           {!emessi.length && !inCorso && !daVerificare && (
             <div className="grid grid-cols-2 gap-2">
               <Pulsante taglia="lg" icona={<HandHeart size={20} weight="bold" aria-hidden />} disabled={!righe.some((r) => r.stato !== 'stornata')}
@@ -247,8 +259,8 @@ export function Conto() {
         </aside>
       </div>
       <Foglio aperto={!!senzaIncasso} onChiudi={() => setSenzaIncasso(null)}
-        titolo={senzaIncasso === 'proforma' ? 'Chiudi come proforma' : 'Eliminare questo conto?'}>
-        {senzaIncasso === 'proforma' && <Proforma comandaId={comanda.id} totaleCents={conto.totaleCents} onFatto={() => setSenzaIncasso(null)} />}
+        titolo={senzaIncasso === 'proforma' ? (emessi.length ? 'Chiudi il resto come proforma' : 'Chiudi come proforma') : 'Eliminare questo conto?'}>
+        {senzaIncasso === 'proforma' && <Proforma comandaId={comanda.id} totaleCents={emessi.length ? residuo : conto.totaleCents} onFatto={() => setSenzaIncasso(null)} />}
         {senzaIncasso === 'elimina' && <EliminaConto comandaId={comanda.id} inviate={righe.filter((r) => !['da_inviare', 'in_attesa_marcia', 'stornata'].includes(r.stato)).length} onFatto={() => setSenzaIncasso(null)} />}
       </Foglio>
       <FoglioSconto aperto={scontoAperto} totaleCents={conto.totaleCents} onChiudi={() => setScontoAperto(false)}
@@ -264,7 +276,7 @@ const puoScontare = (ruolo?: string) => ruolo === 'responsabile' || ruolo === 'a
 /** Sconto in percentuale o in euro. Se chi è collegato non è responsabile, serve il PIN di un responsabile. */
 function FoglioSconto({ aperto, totaleCents, onChiudi, onApplica }: {
   aperto: boolean; totaleCents: number; onChiudi: () => void;
-  onApplica: (s: { cents: number; etichetta: string; da: string }) => void;
+  onApplica: (s: { cents?: number; pct?: number; etichetta: string; da: string }) => void;
 }) {
   const { db, operatore } = useApp();
   const [pct, setPct] = useState<number | null>(10);
@@ -285,7 +297,8 @@ function FoglioSconto({ aperto, totaleCents, onChiudi, onApplica }: {
       da = r.nome;
     }
     setErrore(null); setPin('');
-    onApplica({ cents: valore, etichetta, da: `autorizzato da ${da}` });
+    // Una percentuale resta percentuale: col separato vale sui piatti di ognuno.
+    onApplica(cents != null ? { cents: valore, etichetta, da: `autorizzato da ${da}` } : { pct: pct!, etichetta, da: `autorizzato da ${da}` });
   };
 
   return (
@@ -369,7 +382,7 @@ function ContoSeparato({ righe, resti, sel, setSel, copertoCents, copScelti, set
         )}
       </ul>
       <div className="mt-3 flex items-baseline justify-between border-t border-border pt-3">
-        <span className="font-semibold">Paga adesso{scontato ? <span className="ml-1 text-sm font-normal text-success">scontato TheFork</span> : null}</span><span className="text-xl font-bold tabular-nums">{euro(totaleSel)}</span>
+        <span className="font-semibold">Paga adesso{scontato ? <span className="ml-1 text-sm font-normal text-success">scontato</span> : null}</span><span className="text-xl font-bold tabular-nums">{euro(totaleSel)}</span>
       </div>
     </div>
   );

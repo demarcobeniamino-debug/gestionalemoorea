@@ -1,3 +1,4 @@
+import { scontoComanda } from './thefork';
 // Preparazione delle operazioni di servizio: funzioni pure, usate sia dai dati in memoria (demo)
 // sia dal database (Supabase). Così il ticket e lo scontrino sono identici in entrambi i casi.
 
@@ -92,12 +93,15 @@ export function preparaPreconto(s: Setup, c: Comanda, righe: RigaComanda[], quan
   if (!st) throw new ErroreDominio('Nessuna stampante preconto configurata');
   const conto = calcolaConto(righe, c.coperti, s.locale.copertoCents);
   const { numero } = tavoloLabel(s, c);
+  // Lo sconto scelto al conto (TheFork, manuale, cliente) compare anche sul preconto, e le quote sono sul totale scontato.
+  const sconto = scontoComanda(s, c, righe, conto.totaleCents);
+  const totale = conto.totaleCents - sconto;
   return {
     stampanteId: st.id,
     ticket: ticketPreconto({
       intestazione: [s.locale.nome.toUpperCase(), s.locale.citta], tavolo: numero, coperti: c.coperti,
       operatore: c.operatore, quando, righe, copertoUnitarioCents: s.locale.copertoCents,
-      scontoCents: 0, totaleCents: conto.totaleCents, quote: persone && persone > 1 ? dividiAllaRomana(conto.totaleCents, persone) : undefined,
+      scontoCents: sconto, scontoEtichetta: c.sconto?.etichetta, totaleCents: totale, quote: persone && persone > 1 ? dividiAllaRomana(totale, persone) : undefined,
     }),
   };
 }
@@ -240,11 +244,15 @@ export function preparaAnnullaConto(s: Setup, c: Comanda, righe: RigaComanda[], 
 export function preparaProforma(s: Setup, c: Comanda, righe: RigaComanda[], documenti: Documento[], motivo: string, quando: string, nome?: string, stampa = false) {
   if (!motivo.trim()) throw new ErroreDominio('Serve il motivo');
   if (c.stato === 'chiusa' || c.stato === 'annullata') throw new ErroreDominio('Il conto è già chiuso');
-  if (documenti.some((d) => d.tipo === 'documento_commerciale' && ['emesso', 'in_emissione', 'da_verificare'].includes(d.stato)))
-    throw new ErroreDominio('Su questo conto c’è già uno scontrino: non si può chiudere come proforma');
+  if (documenti.some((d) => d.tipo === 'documento_commerciale' && ['in_emissione', 'da_verificare'].includes(d.stato)))
+    throw new ErroreDominio('C’è uno scontrino in stampa o da verificare: controlla la cassa prima di continuare');
   const attive = righe.filter((r) => r.stato !== 'stornata');
   if (!attive.length) throw new ErroreDominio('Il conto è vuoto: usa “Elimina conto”');
-  const conto = calcolaConto(righe, c.coperti, s.locale.copertoCents);
+  const intero = calcolaConto(righe, c.coperti, s.locale.copertoCents);
+  // Tavolata in cui qualcuno ha già pagato: il proforma chiude solo il resto non pagato.
+  const pagato = documenti.filter((d) => d.tipo === 'documento_commerciale' && d.stato === 'emesso').reduce((t, d) => t + d.totaleCents + d.scontoCents, 0);
+  const conto = { ...intero, totaleCents: Math.max(0, intero.totaleCents - pagato) };
+  if (pagato && conto.totaleCents <= 0) throw new ErroreDominio('Il conto è già tutto pagato');
   const st = stampa ? s.stampanti.find((x) => x.perPreconto) : undefined;
   if (stampa && !st) throw new ErroreDominio('Nessuna stampante preconto configurata');
   const { numero } = tavoloLabel(s, c);
@@ -254,7 +262,7 @@ export function preparaProforma(s: Setup, c: Comanda, righe: RigaComanda[], docu
     lavoro: st ? { stampanteId: st.id, ticket: ticketPreconto({
       intestazione: [s.locale.nome.toUpperCase(), s.locale.citta], tavolo: numero, coperti: c.coperti,
       operatore: c.operatore, quando, righe, copertoUnitarioCents: s.locale.copertoCents,
-      scontoCents: 0, totaleCents: conto.totaleCents, proforma: { motivo, nome: n },
+      scontoCents: 0, totaleCents: conto.totaleCents, proforma: { motivo: pagato ? `${motivo} · resto non pagato` : motivo, nome: n },
     }) } : undefined,
     proforma: { motivo: motivo.trim(), nome: n, totaleCents: conto.totaleCents },
   };

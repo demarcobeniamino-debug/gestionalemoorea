@@ -28,3 +28,11 @@ export function totaleCibo(setup: Pick<Setup, 'categorie' | 'impostazioni' | 'ar
 export function scontoTheFork(setup: Pick<Setup, 'categorie' | 'impostazioni' | 'articoli'>, righe: RigaComanda[], percentuale: number): number {
   return Math.round((totaleCibo(setup, righe) * percentuale) / 100);
 }
+
+/** Lo sconto scelto sul conto, in centesimi, sul totale del tavolo (TheFork solo sul cibo, % sul totale, o importo fisso). */
+export function scontoComanda(setup: Pick<Setup, 'categorie' | 'impostazioni' | 'articoli'>, c: { sconto?: import('./types').ScontoConto }, righe: RigaComanda[], totaleCents: number): number {
+  const s = c.sconto;
+  if (!s) return 0;
+  const v = s.soloCibo && s.pct ? scontoTheFork(setup, righe, s.pct) : s.pct ? Math.round((totaleCents * s.pct) / 100) : s.cents ?? 0;
+  return Math.max(0, Math.min(v, totaleCents));
+}
