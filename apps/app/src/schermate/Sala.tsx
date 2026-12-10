@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowsMerge, BeerBottle, DotsThreeOutline, UserSwitch, CalendarCheck, ChatCircleText, Clock, ChartBar, GearSix, Handbag, Receipt, Warning } from '@phosphor-icons/react';
+import { ArrowsMerge, BeerBottle, DotsThreeOutline, UserSwitch, CalendarCheck, ChatCircleText, Clock, Prohibit, ChartBar, GearSix, Handbag, Receipt, Warning } from '@phosphor-icons/react';
 import { FoglioMessaggio } from './Messaggi';
+import { FoglioEsauriti, useEsauriti } from '../ui/Esauriti';
 import { ALLERGENI_ETICHETTA, calcolaConto, comandaSulTavolo, daAccogliere, euro, nomeConto, numeriTavolo, type Comanda, type Prenotazione, type Tavolo } from '@gr/core';
 import { useApp, useAzione, useDati, useOra } from '../dati/contesto';
 import { Testata } from '../ui/Testata';
@@ -71,6 +72,8 @@ export function Sala() {
   const { ref: pianta, w } = useLarghezza<HTMLDivElement>();
   const telefono = useTelefono();
   const [altroAperto, setAltroAperto] = useState(false);
+  const [esauritiAperti, setEsauritiAperti] = useState(false);
+  const esauriti = useEsauriti();
   const { setOperatore } = useApp();
 
   const info = (t: Tavolo): { stato: Stato; comanda?: Comanda; minuti?: number; totale?: number } => {
@@ -194,6 +197,9 @@ export function Sala() {
             </button>
             <Link to="/prenotazioni" className="premibile flex h-9 items-center gap-2 rounded-md border border-border px-3 text-text"><CalendarCheck size={18} weight="bold" aria-hidden="true" />Planning</Link>
             <button type="button" onClick={() => setMessaggio(true)} className="premibile flex h-9 items-center gap-2 rounded-md border border-border px-3 text-text"><ChatCircleText size={18} weight="bold" aria-hidden="true" />Messaggio</button>
+            <button type="button" onClick={() => setEsauritiAperti(true)} className={`premibile flex h-9 items-center gap-2 rounded-md px-3 ${esauriti.length ? 'border border-danger text-danger' : 'border border-border text-text'}`}>
+              <Prohibit size={18} weight="bold" aria-hidden="true" />Esauriti{esauriti.length ? ` · ${esauriti.length}` : ''}
+            </button>
             <Link to="/cucina" className="premibile flex h-9 items-center gap-2 rounded-md border border-border px-3 text-text">{Icona.cucina}Monitor cucina</Link>
             {(puoGestire(operatore?.ruolo) || operatore?.ruolo === 'cassiere') && (
               <Link to="/cassa" className="premibile flex h-9 items-center gap-2 rounded-md border border-border px-3 text-text"><ChartBar size={18} weight="bold" aria-hidden="true" />Cassa</Link>
@@ -344,11 +350,13 @@ export function Sala() {
           <BarraTasto icona={<DotsThreeOutline size={24} weight="bold" aria-hidden />} testo="Altro" onClick={() => setAltroAperto(true)} />
         </nav>
       )}
+      <FoglioEsauriti aperto={esauritiAperti} onChiudi={() => setEsauritiAperti(false)} />
       <Foglio aperto={altroAperto} onChiudi={() => setAltroAperto(false)} titolo="Altro">
         <div className="grid grid-cols-2 gap-2">
           <VoceAltro icona={<ChatCircleText size={24} weight="bold" aria-hidden />} testo="Messaggio ai reparti" onClick={() => { setAltroAperto(false); setMessaggio(true); }} />
           <VoceAltro icona={<CalendarCheck size={24} weight="bold" aria-hidden />} testo="Prenotazioni e planning" onClick={() => nav('/prenotazioni')} />
           <VoceAltro icona={Icona.cucina} testo="Monitor cucina" onClick={() => nav('/cucina')} />
+          <VoceAltro icona={<Prohibit size={24} weight="bold" aria-hidden />} testo={`Esauriti${esauriti.length ? ` (${esauriti.length})` : ''}`} onClick={() => { setAltroAperto(false); setEsauritiAperti(true); }} />
           {(puoGestire(operatore?.ruolo) || operatore?.ruolo === 'cassiere') && <VoceAltro icona={<ChartBar size={24} weight="bold" aria-hidden />} testo="Cassa" onClick={() => nav('/cassa')} />}
           {puoGestire(operatore?.ruolo) && <VoceAltro icona={<GearSix size={24} weight="bold" aria-hidden />} testo="Gestione" onClick={() => nav('/gestione')} />}
           <VoceAltro icona={<UserSwitch size={24} weight="bold" aria-hidden />} testo={`Cambia operatore (${operatore?.nome ?? ''})`} onClick={() => { setOperatore(null); nav('/accesso'); }} />

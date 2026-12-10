@@ -15,7 +15,7 @@ export function Articoli() {
   const t = useTabelle();
   const [cerca, setCerca] = useState('');
   const [categoria, setCategoria] = useState<string | 'tutte'>('tutte');
-  const [filtro, setFiltro] = useState<'tutti' | 'disattivati' | 'sito'>('tutti');
+  const [filtro, setFiltro] = useState<'tutti' | 'disattivati' | 'sito' | 'esauriti'>('tutti');
   const [aperto, setAperto] = useState<ArticoloRiga | 'nuovo' | null>(null);
 
   const categorie = [...t.categorie].sort((a, b) => a.ordine - b.ordine);
@@ -25,13 +25,14 @@ export function Articoli() {
     esegui(() => archivio.salva('articoli', { id: a.id, ...p }),
       p.attivo === false ? `“${a.nome}” disattivato` : p.attivo ? `“${a.nome}” di nuovo attivo` : p.sul_sito ? `“${a.nome}” ora è sul sito` : `“${a.nome}” tolto dal sito`);
   const visibili = useMemo(() => t.articoli
-    .filter((a) => filtro === 'tutti' || (filtro === 'disattivati' ? !a.attivo : a.attivo && a.sul_sito))
+    .filter((a) => filtro === 'tutti' || (filtro === 'disattivati' ? !a.attivo : filtro === 'esauriti' ? a.attivo && a.esaurito : a.attivo && a.sul_sito))
     .filter((a) => categoria === 'tutte' || a.categoria_id === categoria)
     .filter((a) => !cerca || a.nome.toLowerCase().includes(cerca.toLowerCase()))
     .sort((a, b) => (categorie.findIndex((c) => c.id === a.categoria_id) - categorie.findIndex((c) => c.id === b.categoria_id)) || a.ordine - b.ordine || a.nome.localeCompare(b.nome)),
   [t, cerca, categoria, filtro, categorie]);
   const nArchiviati = t.articoli.filter((a) => !a.attivo).length;
   const nSito = t.articoli.filter((a) => a.attivo && a.sul_sito).length;
+  const nEsauriti = t.articoli.filter((a) => a.attivo && a.esaurito).length;
 
   return (
     <Sezione titolo="Articoli" sotto={`${t.articoli.filter((a) => a.attivo).length} attivi in cassa · ${nSito} sul sito`}
@@ -39,6 +40,7 @@ export function Articoli() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Cerca valore={cerca} onCambia={setCerca} segnaposto="Cerca un piatto" />
         <Chip attivo={filtro === 'sito'} onClick={() => setFiltro(filtro === 'sito' ? 'tutti' : 'sito')}><Globe size={16} weight="bold" aria-hidden />Sul sito {nSito}</Chip>
+        {nEsauriti > 0 && <Chip attivo={filtro === 'esauriti'} onClick={() => setFiltro(filtro === 'esauriti' ? 'tutti' : 'esauriti')}>Esauriti {nEsauriti}</Chip>}
         {nArchiviati > 0 && <Chip attivo={filtro === 'disattivati'} onClick={() => setFiltro(filtro === 'disattivati' ? 'tutti' : 'disattivati')}>Disattivati {nArchiviati}</Chip>}
       </div>
       <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
