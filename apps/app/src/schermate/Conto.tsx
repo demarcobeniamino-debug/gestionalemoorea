@@ -116,7 +116,7 @@ export function Conto() {
           <div role="radiogroup" aria-label="Come si paga" className="flex w-max gap-1 rounded-pill bg-surface p-1">
             {(['unico', 'romana', 'separato'] as const).map((m) => (
               <button key={m} type="button" role="radio" aria-checked={modoEff === m} disabled={romanaBloccata || separatoBloccato}
-                onClick={() => setModo(m)} className={`premibile h-11 rounded-pill px-4 text-[15px] font-semibold disabled:cursor-not-allowed sm:px-5 ${modoEff === m ? 'bg-accent text-on-accent' : 'text-text-muted'}`}>
+                onClick={() => setModo(m)} className={`premibile h-11 rounded-pill px-3 text-sm font-semibold disabled:cursor-not-allowed sm:px-5 sm:text-[15px] ${modoEff === m ? 'bg-accent text-on-accent' : 'text-text-muted'}`}>
                 {m === 'unico' ? 'Conto unico' : m === 'romana' ? 'Alla romana' : 'Separato'}</button>
             ))}
           </div>
@@ -159,7 +159,7 @@ export function Conto() {
               {righe.filter((r) => r.stato !== 'stornata').map((r) => (
                 <button key={r.id} type="button" disabled={!!emessi.length} onClick={() => setRigaScelta(r)}
                   aria-label={`${r.quantita} ${r.descrizione}, ${euro(importoRiga(r))}. Tocca per togliere o offrire`}
-                  className="premibile -mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-1 text-left text-[15px] tabular-nums enabled:hover:bg-bg disabled:cursor-default">
+                  className="premibile -mx-2 flex min-h-11 items-center justify-between gap-3 rounded-md px-2 py-1 text-left text-[15px] tabular-nums enabled:hover:bg-bg disabled:cursor-default">
                   <span>{r.quantita} × {r.descrizione}{r.omaggio ? <span className="ml-1 text-xs font-semibold text-success">offerto</span> : null}</span>
                   <span className="flex items-center gap-2">{euro(importoRiga(r), false)}{!emessi.length && <Trash size={16} weight="bold" aria-hidden className="text-text-muted" />}</span>
                 </button>
@@ -174,13 +174,13 @@ export function Conto() {
                       <span className="flex items-center gap-1" role="group" aria-label="Coperti">
                         <button type="button" aria-label="Un coperto in meno" disabled={comanda.coperti <= 0}
                           onClick={() => void esegui(() => db.cambiaCoperti(comanda.id, comanda.coperti - 1))}
-                          className="premibile grid h-9 w-9 place-items-center rounded-md bg-surface-2 text-lg font-bold text-text disabled:opacity-40">−</button>
+                          className="premibile grid h-11 w-11 place-items-center rounded-md bg-surface-2 text-lg font-bold text-text disabled:opacity-40">−</button>
                         <button type="button" aria-label="Un coperto in più"
                           onClick={() => void esegui(() => db.cambiaCoperti(comanda.id, comanda.coperti + 1))}
-                          className="premibile grid h-9 w-9 place-items-center rounded-md bg-surface-2 text-lg font-bold text-text">+</button>
+                          className="premibile grid h-11 w-11 place-items-center rounded-md bg-surface-2 text-lg font-bold text-text">+</button>
                         {comanda.coperti > 0 && (
                           <button type="button" onClick={() => void esegui(() => db.cambiaCoperti(comanda.id, 0), 'Coperto tolto: è un tavolo bar')}
-                            className="premibile ml-1 h-9 rounded-md border border-border px-3 text-sm font-bold text-text">Bar: togli coperto</button>
+                            className="premibile ml-1 h-11 rounded-md border border-border px-3 text-sm font-bold text-text">Bar: togli coperto</button>
                         )}
                       </span>
                     )}
@@ -212,7 +212,7 @@ export function Conto() {
                 {percentualiTheFork(setup).map((p) => (
                   <button key={p} type="button"
                     onClick={() => setSconto({ pct: p, soloCibo: true, etichetta: `TheFork ${p}%`, da: 'solo cibo, bevande e coperto esclusi' })}
-                    className="premibile flex h-touch flex-1 items-center justify-center gap-1.5 rounded-md bg-[#00665c] text-sm font-bold text-white">
+                    className="premibile flex h-touch flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[#00665c] px-2 text-[13px] font-bold text-white sm:text-sm">
                     TheFork −{p}%<span className="font-normal opacity-80 tabular-nums">−{euro(scontoTheFork(setup, righe, p), false)}</span>
                   </button>
                 ))}

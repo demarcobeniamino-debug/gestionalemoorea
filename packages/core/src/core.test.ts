@@ -222,7 +222,7 @@ describe('servizio completo (fetta verticale)', () => {
     const c = await db.apriTavolo('t5', 2, OP);
     const r = await db.aggiungiRiga(c.id, { articoloId: db.setup().articoli[0].id });
     await db.invia(c.id, 'k1'); await coda.elabora();
-    await expect(db.togliRiga(r.id)).rejects.toThrow(/stornata/);
+    await expect(db.togliRiga(r.id)).rejects.toThrow(/storno/);
     await db.storna(r.id, 'errore cameriere', 'k2');
     const job = db.lavori().at(-1)!;
     expect(anteprima(job.ticket!, 48).map((x) => x.testo)).toContain('*** STORNO ***');

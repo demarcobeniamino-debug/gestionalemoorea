@@ -126,7 +126,7 @@ export function ComandaSchermata() {
     void esegui(async () => {
       const jobs = await db.invia(comanda.id, nuovaChiave(), operatore ?? undefined);
       const dove = [...new Set(jobs.map((j) => setup.stampanti.find((s) => s.id === j.stampanteId)?.nome))].filter(Boolean).join(' e ');
-      toast({ testo: `Inviata a ${dove || 'produzione'}`, tipo: 'ok' });
+      toast({ testo: dove ? `Comanda inviata · ${dove}` : 'Comanda inviata', tipo: 'ok' });
       setRiepilogoMobile(false);
       void vibra();
     });
@@ -261,7 +261,7 @@ export function ComandaSchermata() {
           className={`premibile grid h-10 w-10 flex-none place-items-center rounded-md border bg-surface-2 md:hidden ${cliente ? 'border-accent text-accent' : 'border-border'}`}>
           <DotsThreeOutline size={20} weight="bold" aria-hidden />
         </button>
-        <button type="button" onClick={() => setAllergeniAperto(true)}
+        <button type="button" onClick={() => setAllergeniAperto(true)} aria-label={comanda.allergeniTavolo.length ? `Allergie del tavolo: ${comanda.allergeniTavolo.length}` : 'Allergie del tavolo'}
           className={`premibile flex h-10 flex-none items-center gap-1.5 rounded-md px-3 text-sm font-bold ${comanda.allergeniTavolo.length ? 'bg-allergene text-on-allergene' : 'border border-border bg-surface-2'}`}>
           <Warning size={16} weight={comanda.allergeniTavolo.length ? 'fill' : 'bold'} aria-hidden />
           <span className={comanda.allergeniTavolo.length ? '' : 'hidden md:inline'}>Allergie{comanda.allergeniTavolo.length ? ` (${comanda.allergeniTavolo.length})` : ''}</span>
@@ -306,16 +306,16 @@ export function ComandaSchermata() {
             <div className="-mx-3 flex min-w-0 max-w-full gap-2 overflow-x-auto px-3 md:mx-0 md:px-0">
             <div role="radiogroup" aria-label="Portata" className="flex flex-none gap-1 rounded-pill bg-surface p-1">
               <button type="button" role="radio" aria-checked={portata === null} onClick={() => setPortata(null)}
-                className={`premibile h-9 flex-none rounded-pill px-3.5 text-sm font-semibold ${portata === null ? 'bg-accent text-on-accent' : 'text-text-muted'}`}>Auto</button>
+                className={`premibile h-10 flex-none rounded-pill px-3.5 text-sm font-semibold ${portata === null ? 'bg-accent text-on-accent' : 'text-text-muted'}`}>Auto</button>
               {PORTATE.map((p) => (
                 <button key={p} type="button" role="radio" aria-checked={portata === p} onClick={() => setPortata(p)}
-                  className={`premibile h-9 flex-none rounded-pill px-3.5 text-sm font-semibold ${portata === p ? 'bg-accent text-on-accent' : 'text-text-muted'}`}>{nomePortata(p).replace(' portata', '')}</button>
+                  className={`premibile h-10 flex-none rounded-pill px-3.5 text-sm font-semibold ${portata === p ? 'bg-accent text-on-accent' : 'text-text-muted'}`}>{nomePortata(p).replace(' portata', '')}</button>
               ))}
             </div>
             <div role="radiogroup" aria-label="Quantità per il prossimo piatto" className="flex flex-none gap-1 rounded-pill bg-surface p-1">
               {MOLTIPLICATORI.map((m) => (
                 <button key={m} type="button" role="radio" aria-checked={molt === m} onClick={() => setMolt(molt === m ? 1 : m)}
-                  className={`premibile h-9 min-w-9 flex-none rounded-pill px-2.5 text-sm font-bold tabular-nums ${molt === m ? 'bg-warning text-on-warning' : 'text-text-muted'}`}>×{m}</button>
+                  className={`premibile h-10 min-w-10 flex-none rounded-pill px-2.5 text-sm font-bold tabular-nums ${molt === m ? 'bg-warning text-on-warning' : 'text-text-muted'}`}>×{m}</button>
               ))}
             </div>
             </div>

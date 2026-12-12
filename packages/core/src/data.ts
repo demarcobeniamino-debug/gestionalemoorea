@@ -220,7 +220,7 @@ export class FakeDataLayer implements DataLayer {
   }
 
   async apriTavolo(tavoloId: string, coperti: number, operatore: Operatore, prenotazioneId?: string): Promise<Comanda> {
-    if (this.comandaDelTavolo(tavoloId)) throw new ErroreDominio('Il tavolo è già aperto');
+    if (this.comandaDelTavolo(tavoloId)) throw new ErroreDominio('Il tavolo è già aperto: tornando in sala lo trovi occupato');
     if (!this.s.tavoli.some((t) => t.id === tavoloId)) throw new ErroreDominio('Tavolo inesistente');
     const p = prenotazioneId ? this._prenotazioni.get(prenotazioneId) : undefined;
     const c: Comanda = {
@@ -262,7 +262,7 @@ export class FakeDataLayer implements DataLayer {
   async cambiaQuantita(rigaId: string, quantita: number) {
     const r = this._righe.get(rigaId);
     if (!r) return;
-    if (r.stato !== 'da_inviare' && r.stato !== 'in_attesa_marcia') throw new ErroreDominio('Riga già inviata: va stornata');
+    if (r.stato !== 'da_inviare' && r.stato !== 'in_attesa_marcia') throw new ErroreDominio('Il piatto è già stato inviato: per toglierlo fai lo storno');
     if (quantita <= 0) { this._righe.delete(rigaId); for (const f of [...this._righe.values()]) if (f.parentId === rigaId) this._righe.delete(f.id); } else r.quantita = quantita;
     const c = this._comande.get(r.comandaId); if (c) c.version++;
     this.emit();
@@ -271,7 +271,7 @@ export class FakeDataLayer implements DataLayer {
   async togliRiga(rigaId: string) {
     const r = this._righe.get(rigaId);
     if (!r) return;
-    if (r.stato !== 'da_inviare' && r.stato !== 'in_attesa_marcia') throw new ErroreDominio('Riga già inviata: va stornata');
+    if (r.stato !== 'da_inviare' && r.stato !== 'in_attesa_marcia') throw new ErroreDominio('Il piatto è già stato inviato: per toglierlo fai lo storno');
     this._righe.delete(rigaId);
     for (const f of [...this._righe.values()]) if (f.parentId === rigaId) this._righe.delete(f.id);
     this.emit();
@@ -305,7 +305,7 @@ export class FakeDataLayer implements DataLayer {
   async offri(rigaId: string, omaggio: boolean) {
     const r = this._righe.get(rigaId);
     if (!r) throw new ErroreDominio('Riga inesistente');
-    if (r.stato === 'stornata') throw new ErroreDominio('La riga è stornata');
+    if (r.stato === 'stornata') throw new ErroreDominio('Questo piatto è già stato stornato');
     if (this.documenti(r.comandaId).some((d) => ['emesso', 'in_emissione', 'da_verificare'].includes(d.stato))) throw new ErroreDominio('Il conto è già stato pagato in parte');
     r.omaggio = omaggio; const c = this._comande.get(r.comandaId); if (c) c.version++;
     this.emit();
@@ -458,7 +458,7 @@ export class FakeDataLayer implements DataLayer {
   async spostaComanda(comandaId: string, tavoloId: string) {
     const c = this.comandaAperta(comandaId);
     if (!this.s.tavoli.some((t) => t.id === tavoloId)) throw new ErroreDominio('Tavolo inesistente');
-    if (this.comandaDelTavolo(tavoloId)) throw new ErroreDominio('Il tavolo è già aperto');
+    if (this.comandaDelTavolo(tavoloId)) throw new ErroreDominio('Il tavolo è già aperto: tornando in sala lo trovi occupato');
     c.tavoloId = tavoloId; c.version++; this.emit();
   }
 

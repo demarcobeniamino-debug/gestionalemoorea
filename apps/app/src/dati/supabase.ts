@@ -29,7 +29,7 @@ const MESSAGGI: Record<string, string> = {
   COMANDA_CAMBIATA: 'La comanda è stata aggiornata da un altro palmare. Controlla e invia di nuovo.',
   COMANDA_CHIUSA: 'Questa comanda è già chiusa.',
   SCONTRINO_IN_SOSPESO: 'C’è uno scontrino in stampa o da verificare: controlla la cassa prima di continuare.',
-  RIGHE_NON_INVIATE: 'Ci sono righe non ancora inviate in cucina.',
+  RIGHE_NON_INVIATE: 'Ci sono piatti non ancora inviati: inviali o toglili prima.',
   MOTIVO_MANCANTE: 'Serve il motivo dello storno.',
   NON_AUTORIZZATO: 'Questo dispositivo non è autorizzato per il locale.',
   CONTO_GIA_PAGATO_IN_PARTE: 'Il conto è già stato pagato in parte: non si può unire o spostare.',
@@ -563,7 +563,7 @@ export class SupabaseDataLayer implements DataLayer {
 
   async cambiaQuantita(rigaId: string, quantita: number) {
     const r = this._righe.find((x) => x.id === rigaId);
-    if (r && r.stato !== 'da_inviare' && r.stato !== 'in_attesa_marcia') throw new ErroreDominio('Riga già inviata: va stornata');
+    if (r && r.stato !== 'da_inviare' && r.stato !== 'in_attesa_marcia') throw new ErroreDominio('Il piatto è già stato inviato: per toglierlo fai lo storno');
     if (quantita <= 0) return this.togliRiga(rigaId);
     this._righe = this._righe.map((x) => (x.id === rigaId ? { ...x, quantita } : x)); this.emit();
     const { error } = await this.sb.from('righe_comanda').update({ quantita, updated_at: new Date().toISOString() }).eq('id', rigaId).in('stato', ['da_inviare', 'in_attesa_marcia']);
@@ -572,7 +572,7 @@ export class SupabaseDataLayer implements DataLayer {
 
   async togliRiga(rigaId: string) {
     const r = this._righe.find((x) => x.id === rigaId);
-    if (r && r.stato !== 'da_inviare' && r.stato !== 'in_attesa_marcia') throw new ErroreDominio('Riga già inviata: va stornata');
+    if (r && r.stato !== 'da_inviare' && r.stato !== 'in_attesa_marcia') throw new ErroreDominio('Il piatto è già stato inviato: per toglierlo fai lo storno');
     this._righe = this._righe.filter((x) => x.id !== rigaId); this.emit();
     const { error } = await this.sb.from('righe_comanda').delete().eq('id', rigaId).in('stato', ['da_inviare', 'in_attesa_marcia']);
     if (error) { await this.caricaServizio(); errore(error); }

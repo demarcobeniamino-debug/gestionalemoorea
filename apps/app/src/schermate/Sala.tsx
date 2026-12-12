@@ -163,7 +163,7 @@ export function Sala() {
           <nav aria-label="Sale" className="-ml-3 flex min-w-0 gap-1 overflow-x-auto rounded-pill bg-bg p-1 sm:ml-0 sm:flex-none">
             {sale.map((s) => (
               <button key={s.id} type="button" onClick={() => setSalaId(s.id)} aria-pressed={s.id === salaId}
-                className={`premibile h-9 flex-none whitespace-nowrap rounded-pill px-3 text-sm font-semibold sm:px-4 ${s.id === salaId ? 'bg-accent text-on-accent' : 'text-text-muted'}`}>{s.nome}</button>
+                className={`premibile h-10 flex-none whitespace-nowrap rounded-pill px-3 text-sm font-semibold sm:px-4 ${s.id === salaId ? 'bg-accent text-on-accent' : 'text-text-muted'}`}>{s.nome}</button>
             ))}
           </nav>
         )}

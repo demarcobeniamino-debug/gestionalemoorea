@@ -118,7 +118,7 @@ export interface IncassoPreparato {
 export function preparaIncasso(s: Setup, c: Comanda, righe: RigaComanda[], inc: Incasso): IncassoPreparato {
   const rt = s.stampanti.find((x) => x.tipo === 'rt_epson_xml');
   if (!rt) throw new ErroreDominio('Nessun registratore telematico configurato');
-  if (righe.some((r) => r.stato === 'da_inviare')) throw new ErroreDominio('Ci sono righe non ancora inviate');
+  if (righe.some((r) => r.stato === 'da_inviare')) throw new ErroreDominio('Ci sono piatti non ancora inviati: inviali o toglili prima');
   let righeDoc = righeDocumento(righe, c.coperti, s.locale.copertoCents, s.aliquote, s.locale.aliquotaCopertoId);
   let sconto = inc.scontoCents ?? 0;
   if (inc.parte) {

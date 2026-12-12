@@ -20,7 +20,7 @@ export function CartaSimulata() {
   return (
     <>
       <button type="button" onClick={() => setAperto(true)}
-        className="fixed bottom-[10.5rem] right-3 z-30 flex h-10 items-center gap-2 rounded-pill bg-surface-2 px-3 text-sm font-semibold text-text opacity-90 shadow-pop md:bottom-4 md:left-3 md:right-auto md:h-12 md:px-4"
+        className="fixed bottom-[13.5rem] right-3 z-30 flex h-10 items-center gap-2 rounded-pill bg-surface-2 px-3 text-sm font-semibold text-text opacity-90 shadow-pop md:bottom-4 md:left-3 md:right-auto md:h-12 md:px-4"
         aria-label="Apri la carta simulata">
         {Icona.carta}Carta ({lavori.length})
       </button>

@@ -149,7 +149,7 @@ const ICONA_AVVISO = {
 export function Toasts() {
   const { toasts } = useApp();
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex flex-col items-center gap-2 px-4 md:bottom-auto md:top-16">
+    <div className="pointer-events-none fixed inset-x-0 top-16 z-50 flex flex-col items-center gap-2 px-4">
       {toasts.map((t) => (
         <div key={t.id} role={t.tipo === 'errore' ? 'alert' : 'status'}
           className={`avviso pointer-events-auto flex max-w-[min(92vw,520px)] items-center gap-2.5 rounded-lg px-4 py-3 text-[15px] font-semibold shadow-pop ${t.tipo === 'errore' ? 'bg-danger text-on-danger' : t.tipo === 'ok' ? 'bg-success text-on-success' : 'bg-surface-2 text-text'}`}>

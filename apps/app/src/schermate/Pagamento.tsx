@@ -311,7 +311,7 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
         </div>
       ) : (
         <button type="button" disabled={bloccato || residuo <= 0} onClick={() => { setInParti(true); setDigitato(''); }}
-          className="premibile -mb-1 self-start text-sm font-semibold text-accent underline-offset-4 hover:underline disabled:opacity-40">
+          className="premibile -my-2 flex min-h-11 items-center self-start text-sm font-semibold text-accent underline-offset-4 hover:underline disabled:opacity-40">
           Paga in più modi (es. parte contanti, parte carta)
         </button>
       )}
