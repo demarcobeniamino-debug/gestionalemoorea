@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { ArrowCounterClockwise, ArrowsLeftRight, Printer, BellRinging, ChatCircleText, Check, Lightning, Minus, Pause, PencilSimpleLine, Plus, Prohibit, Star, Trash, UserCircle, Warning } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowsLeftRight, Printer, BellRinging, ChatCircleText, Check, Lightning, Minus, Pause, PencilSimpleLine, Plus, Prohibit, Star, Trash, UserCircle, Warning, DotsThreeOutline } from '@phosphor-icons/react';
 import {
   nomeConto, menuFisso, gruppiScelta, richiedeScelta, sceltaMancante, tocca,
   ALLERGENI_ETICHETTA, calcolaConto, euro, importoRiga, nomeCliente, nomePortata,
@@ -58,6 +58,10 @@ export function ComandaSchermata() {
   const [azioniAperte, setAzioniAperte] = useState(false);
   const [rinvioAperto, setRinvioAperto] = useState(false);
   const [riepilogoMobile, setRiepilogoMobile] = useState(false);
+  const [altroMobile, setAltroMobile] = useState(false);
+  const barraCat = useRef<HTMLDivElement>(null);
+  // Telefono: la categoria scelta resta sempre visibile nella barra in basso.
+  useEffect(() => { barraCat.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }, [categoriaId]);
   const [ultima, setUltima] = useState<string | null>(null);
   /** Ultimo piatto toccato: per "Annulla" se il cliente ci ripensa o il tocco era sbagliato. */
   const [annulla, setAnnulla] = useState<{ id: string; quantita: number; nome: string } | null>(null);
@@ -237,21 +241,25 @@ export function ComandaSchermata() {
     <div className="flex h-full flex-col bg-bg text-text">
       <Testata indietro="/sala" titolo={titolo} sotto={`${alBanco ? '' : (comanda.coperti ? `${comanda.coperti} coperti · ` : "bar · ")}${comanda.operatore || operatore?.nome || ''}`}>
         <button type="button" onClick={() => setClienteAperto(true)} aria-label={cliente ? `Cliente: ${nomeCliente(cliente)}` : 'Collega un cliente'}
-          className={`premibile flex h-10 max-w-[12rem] flex-none items-center gap-1.5 rounded-md px-3 text-sm font-bold ${cliente ? 'bg-surface-2 text-accent ring-1 ring-accent' : 'border border-border bg-surface-2'}`}>
+          className={`premibile hidden h-10 md:flex max-w-[12rem] flex-none items-center gap-1.5 rounded-md px-3 text-sm font-bold ${cliente ? 'bg-surface-2 text-accent ring-1 ring-accent' : 'border border-border bg-surface-2'}`}>
           <UserCircle size={18} weight={cliente ? 'fill' : 'bold'} aria-hidden /><span className="hidden truncate xl:inline">{cliente ? nomeCliente(cliente) : 'Cliente'}</span>
         </button>
         <button type="button" onClick={() => setMessaggioAperto(true)} aria-label="Messaggio ai reparti"
-          className="premibile flex h-10 flex-none items-center gap-1.5 rounded-md border border-border bg-surface-2 px-3 text-sm font-bold">
+          className="premibile hidden h-10 md:flex flex-none items-center gap-1.5 rounded-md border border-border bg-surface-2 px-3 text-sm font-bold">
           <ChatCircleText size={18} weight="bold" aria-hidden /><span className="hidden xl:inline">Messaggio</span>
         </button>
         <button type="button" onClick={() => setRinvioAperto(true)} aria-label="Rinvia la comanda (ristampa)"
           disabled={!righe.some((r) => !['da_inviare', 'in_attesa_marcia', 'stornata'].includes(r.stato))}
-          className="premibile flex h-10 flex-none items-center gap-1.5 rounded-md border border-border bg-surface-2 px-3 text-sm font-bold disabled:opacity-40">
+          className="premibile hidden h-10 md:flex flex-none items-center gap-1.5 rounded-md border border-border bg-surface-2 px-3 text-sm font-bold disabled:opacity-40">
           <Printer size={16} weight="bold" aria-hidden /><span className="hidden xl:inline">Rinvia</span>
         </button>
         <button type="button" onClick={() => setAzioniAperte(true)} aria-label="Sposta, unisci o dividi il tavolo"
-          className="premibile flex h-10 flex-none items-center gap-1.5 rounded-md border border-border bg-surface-2 px-3 text-sm font-bold">
+          className="premibile hidden h-10 md:flex flex-none items-center gap-1.5 rounded-md border border-border bg-surface-2 px-3 text-sm font-bold">
           <ArrowsLeftRight size={16} weight="bold" aria-hidden /><span className="hidden xl:inline">Tavolo</span>
+        </button>
+        <button type="button" onClick={() => setAltroMobile(true)} aria-label="Altre azioni: cliente, messaggio, rinvia, sposta tavolo"
+          className={`premibile grid h-10 w-10 flex-none place-items-center rounded-md border bg-surface-2 md:hidden ${cliente ? 'border-accent text-accent' : 'border-border'}`}>
+          <DotsThreeOutline size={20} weight="bold" aria-hidden />
         </button>
         <button type="button" onClick={() => setAllergeniAperto(true)}
           className={`premibile flex h-10 flex-none items-center gap-1.5 rounded-md px-3 text-sm font-bold ${comanda.allergeniTavolo.length ? 'bg-allergene text-on-allergene' : 'border border-border bg-surface-2'}`}>
@@ -318,23 +326,8 @@ export function ComandaSchermata() {
             </label>
           </div>
 
-          <div className="flex gap-1.5 overflow-x-auto px-3 py-2 md:hidden" role="tablist" aria-label="Categorie">
-            {categorieNav.map((c) => {
-              const attiva = c.id === categoriaId && !q;
-              return (
-                <button key={c.id} type="button" role="tab" aria-selected={attiva} onClick={() => { setCategoriaId(c.id); setCerca(''); }}
-                  style={attiva ? { background: c.colore, color: c.testoColore, borderColor: c.colore } : { borderColor: c.colore }}
-                  className={`premibile h-10 flex-none rounded-pill border-2 px-3.5 text-sm font-bold ${attiva ? '' : 'bg-surface text-text'}`}>{c.nome}</button>
-              );
-            })}
-          </div>
 
           <div className="grid flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto p-3 sm:grid-cols-3 lg:grid-cols-4 md:p-4">
-            <button type="button" onClick={() => setLiberaAperta(true)} aria-label="Voce libera: un piatto fuori menu, con prezzo a scelta"
-              className="premibile flex min-h-[92px] flex-col justify-between gap-2 rounded-md border-2 border-dashed border-border p-3 text-left text-text-muted hover:border-accent hover:text-text">
-              <span className="flex items-center gap-1.5 text-[15px] font-bold"><PencilSimpleLine size={18} weight="bold" aria-hidden />Voce libera</span>
-              <span className="text-sm">{q ? `“${cerca}” fuori menu` : 'Fuori menu, prezzo a scelta'}</span>
-            </button>
             {articoli.length === 0 && <p className="col-span-full py-12 text-center text-base text-text-muted">{q ? `Nessun piatto per “${cerca}”.` : categoriaId === RAPIDI ? 'I piatti che usi di più compariranno qui.' : 'Nessun piatto in questa categoria.'}</p>}
             {articoli.map((a) => {
               const n = nelConto(a);
@@ -356,6 +349,11 @@ export function ComandaSchermata() {
                 </button>
               );
             })}
+            <button type="button" onClick={() => setLiberaAperta(true)} aria-label="Voce libera: un piatto fuori menu, con prezzo a scelta"
+              className="premibile flex min-h-[92px] flex-col justify-between gap-2 rounded-md border-2 border-dashed border-border p-3 text-left text-text-muted hover:border-accent hover:text-text">
+              <span className="flex items-center gap-1.5 text-[15px] font-bold"><PencilSimpleLine size={18} weight="bold" aria-hidden />Voce libera</span>
+              <span className="text-sm">{q ? `“${cerca}” fuori menu` : 'Fuori menu, prezzo a scelta'}</span>
+            </button>
           </div>
           <p className="hidden px-4 pb-2 text-xs text-text-muted md:block">{molt > 1 ? `Il prossimo piatto entra ×${molt}.` : 'Tocco: aggiungi. Tocco lungo o tasto destro: varianti, posto e note. ×2…×6: quantità del prossimo piatto.'}</p>
         </main>
@@ -363,9 +361,24 @@ export function ComandaSchermata() {
         <div className="hidden w-[380px] flex-none border-l border-border md:block">{riepilogo}</div>
       </div>
 
+      <div className="relative flex-none border-t border-border bg-bg md:hidden">
+        <div ref={barraCat} className="flex gap-1.5 overflow-x-auto px-2.5 py-2 [scrollbar-width:none]" role="tablist" aria-label="Categorie">
+          {categorieNav.map((c) => {
+            const attiva = c.id === categoriaId && !q;
+            return (
+              <button key={c.id} type="button" role="tab" aria-selected={attiva} onClick={() => { setCategoriaId(c.id); setCerca(''); }}
+                style={attiva ? { background: c.colore, color: c.testoColore, borderColor: c.colore } : { borderColor: c.colore }}
+                className={`premibile flex h-12 flex-none items-center gap-1 rounded-md border-2 px-4 text-[15px] font-bold ${attiva ? '' : 'bg-surface text-text'}`}>
+                {c.id === RAPIDI && <Star size={14} weight="fill" aria-hidden />}{c.nome}
+              </button>
+            );
+          })}
+        </div>
+        <i aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-bg" />
+      </div>
       <div className="flex h-[76px] flex-none gap-2 border-t border-border bg-surface p-2.5 md:hidden">
         <button type="button" onClick={() => setRiepilogoMobile(true)} className="premibile flex-1 rounded-md bg-surface-2 text-[15px] font-semibold">
-          Conto<span className="block text-[13px] text-text-muted tabular-nums">{euro(conto.totaleCents)}</span>
+          Comanda<span className="block text-[13px] text-text-muted tabular-nums">{righe.filter((r) => r.stato !== 'stornata').reduce((t, r) => t + r.quantita, 0)} piatti · {euro(conto.totaleCents)}</span>
         </button>
         {alBanco ? (
           <Pulsante variante="conferma" className="flex-[1.8]" disabled={!righe.some((r) => r.stato !== 'stornata')} caricamento={inCorso} onClick={incassaBanco}>Incassa {euro(conto.totaleCents)}</Pulsante>
@@ -389,6 +402,19 @@ export function ComandaSchermata() {
       <FoglioRigaInviata riga={storno} onChiudi={() => setStorno(null)} conferma={conferma.chiedi} />
       <FoglioRigaNuova riga={rigaNuova ? righe.find((x) => x.id === rigaNuova.id) ?? null : null} onChiudi={() => setRigaNuova(null)} />
 
+      <Foglio aperto={altroMobile} onChiudi={() => setAltroMobile(false)} titolo={titolo}>
+        <div className="flex flex-col gap-2">
+          {([
+            [<UserCircle size={22} weight="bold" aria-hidden />, cliente ? `Cliente: ${nomeCliente(cliente)}` : 'Collega un cliente', () => setClienteAperto(true), false],
+            [<ChatCircleText size={22} weight="bold" aria-hidden />, 'Messaggio alla cucina o al bar', () => setMessaggioAperto(true), false],
+            [<Printer size={22} weight="bold" aria-hidden />, 'Rinvia la comanda (ristampa)', () => setRinvioAperto(true), !righe.some((r) => !['da_inviare', 'in_attesa_marcia', 'stornata'].includes(r.stato))],
+            [<ArrowsLeftRight size={22} weight="bold" aria-hidden />, 'Sposta, unisci o dividi il tavolo', () => setAzioniAperte(true), false],
+          ] as [ReactElement, string, () => void, boolean][]).map(([ic, t, f, dis]) => (
+            <button key={t} type="button" disabled={dis} onClick={() => { setAltroMobile(false); f(); }}
+              className="premibile flex h-14 items-center gap-3 rounded-md bg-surface-2 px-4 text-left text-base font-semibold disabled:opacity-40">{ic}{t}</button>
+          ))}
+        </div>
+      </Foglio>
       <AzioniTavolo comanda={comanda} aperto={azioniAperte} onChiudi={() => setAzioniAperte(false)} />
       <AzioniTavolo comanda={comanda} aperto={rinvioAperto} onChiudi={() => setRinvioAperto(false)} vistaIniziale="ristampa" />
       <FoglioVoceLibera aperto={liberaAperta} portataIniziale={portata} descrizioneIniziale={cerca.trim()} onChiudi={() => setLiberaAperta(false)} onAggiungi={aggiungiLibera} />
