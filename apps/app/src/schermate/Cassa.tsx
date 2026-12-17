@@ -399,7 +399,7 @@ function Kpi({ etichetta, valore, nota, grande, confronto, confrontoSu }: {
         {confronto && <span className={`rounded-pill px-2 py-0.5 text-xs font-bold ${confronto.su ? 'bg-[color-mix(in_srgb,var(--c-success)_18%,transparent)] text-success' : 'bg-[color-mix(in_srgb,var(--c-danger)_18%,transparent)] text-danger'}`}
           title="Rispetto al periodo prima">{confronto.testo}{confrontoSu ? ` ${confrontoSu}` : ''}</span>}
       </p>
-      <p className={`mt-1 font-bold tabular-nums tracking-tight ${grande ? 'text-3xl text-accent' : 'text-2xl'}`}>{valore}</p>
+      <p className={`mt-1 font-bold tabular-nums tracking-tight ${grande ? 'text-3xl tracking-[-0.02em] text-accent' : 'text-2xl'}`}>{valore}</p>
       {nota && <p className="mt-0.5 text-sm text-text-muted">{nota}</p>}
     </div>
   );

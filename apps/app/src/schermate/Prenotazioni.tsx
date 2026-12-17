@@ -211,7 +211,7 @@ function Settimane({ da, lista, onGiorno }: { da: Date; lista: Prenotazione[]; o
           <li key={g.toISOString()}>
             <button type="button" onClick={() => onGiorno(g)} className="premibile flex h-full w-full flex-col gap-2 rounded-lg border border-border bg-surface p-4 text-left hover:border-accent">
               <span className="text-sm font-semibold text-text-muted">{nomeGiorno(g)}</span>
-              <span className="flex items-baseline gap-2"><span className="text-3xl font-bold tabular-nums">{tot}</span><span className="text-sm text-text-muted">coperti · {xs.length} {xs.length === 1 ? 'tavolo' : 'tavoli'}</span></span>
+              <span className="flex items-baseline gap-2"><span className="text-3xl tracking-[-0.02em] font-bold tabular-nums">{tot}</span><span className="text-sm text-text-muted">coperti · {xs.length} {xs.length === 1 ? 'tavolo' : 'tavoli'}</span></span>
               <span className="h-1.5 rounded-pill bg-bg"><span className="block h-full rounded-pill bg-accent" style={{ width: `${(tot / massimo) * 100}%` }} /></span>
               <span className="flex gap-4 text-sm text-text-muted">
                 <span className="flex items-center gap-1"><Sun size={14} weight="bold" aria-hidden />{pz.c}</span>

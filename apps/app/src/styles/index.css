@@ -51,11 +51,11 @@ button, a { touch-action: manipulation; }
     @starting-style { .foglio[open] { transform: scale(0.96); opacity: 0; } }
   }
 
-  /* Avvisi: entrano dal basso, si impilano. */
+  /* Avvisi: sono in alto, quindi scendono dall'alto (e da lì se ne vanno). */
   .avviso {
     transition: transform var(--m-base) var(--ease-out), opacity var(--m-base) var(--ease-out);
   }
-  @starting-style { .avviso { transform: translateY(8px); opacity: 0; } }
+  @starting-style { .avviso { transform: translateY(-8px); opacity: 0; } }
 
   /* Riga appena aggiunta alla comanda: breve evidenza, così il cameriere vede dove è finito il tocco. */
   .riga-nuova { animation: riga-nuova 600ms var(--ease-out); }
@@ -73,4 +73,8 @@ button, a { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .premibile:active:not(:disabled) { transform: none; }
   .riga-nuova, .ticket-nuovo, .scheletro { animation: none; }
+  /* Movimento ridotto: i fogli compaiono in dissolvenza, senza scivolare. */
+  .foglio, .foglio:not([open]), .avviso { transform: none !important; }
+  .foglio:not([open]) { opacity: 0; }
+  @starting-style { .foglio[open] { opacity: 0; } }
 }

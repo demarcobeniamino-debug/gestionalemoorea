@@ -6,6 +6,7 @@ import {
   WarningCircle, Info, Clock, ForkKnife, CookingPot, Wine, Pause, Prohibit, SignOut, Backspace,
 } from '@phosphor-icons/react';
 import { useApp, useDati } from '../dati/contesto';
+import { vibraErrore } from '../dati/piattaforma';
 
 type Variante = 'primario' | 'conferma' | 'pericolo' | 'secondario' | 'fantasma';
 type Taglia = 'md' | 'lg' | 'xl';
@@ -123,15 +124,48 @@ export function Foglio({ aperto, onChiudi, titolo, children, piede }: { aperto: 
     if (aperto && !d.open) d.showModal();
     if (!aperto && d.open) d.close();
   }, [aperto]);
+  // Telefono: il foglio si chiude anche trascinandolo giù dalla maniglia o dal titolo. Segue il dito 1:1,
+  // oltre il bordo alto fa resistenza, e al rilascio decide guardando dove lo porterebbe lo slancio.
+  const traccia = useRef<{ id: number; y0: number; storia: [number, number][] } | null>(null);
+  const giu = (e: React.PointerEvent) => {
+    if (window.matchMedia('(min-width: 640px)').matches || (e.target as HTMLElement).closest('button')) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    traccia.current = { id: e.pointerId, y0: e.clientY, storia: [[e.timeStamp, e.clientY]] };
+    if (ref.current) ref.current.style.transition = 'none';
+  };
+  const muovi = (e: React.PointerEvent) => {
+    const t = traccia.current; const d = ref.current;
+    if (!t || t.id !== e.pointerId || !d) return;
+    t.storia.push([e.timeStamp, e.clientY]); if (t.storia.length > 6) t.storia.shift();
+    const dy = e.clientY - t.y0;
+    const h = d.offsetHeight || 1;
+    const y = dy >= 0 ? dy : (dy * h * 0.55) / (h + 0.55 * Math.abs(dy)); // resistenza verso l'alto
+    d.style.transform = `translateY(${y}px)`;
+  };
+  const su = (e: React.PointerEvent) => {
+    const t = traccia.current; const d = ref.current;
+    traccia.current = null;
+    if (!t || !d) return;
+    const dy = e.clientY - t.y0;
+    const [t0, y0] = t.storia[0];
+    const v = e.timeStamp > t0 ? ((e.clientY - y0) / (e.timeStamp - t0)) * 1000 : 0; // px/s
+    const proiettato = dy + (v / 1000) * 0.998 / (1 - 0.998);
+    d.style.transition = '';
+    d.style.transform = '';
+    if (dy > 8 && proiettato > d.offsetHeight * 0.45) onChiudi();
+  };
+  const maniglia = { onPointerDown: giu, onPointerMove: muovi, onPointerUp: su, onPointerCancel: su, style: { touchAction: 'none' as const } };
   return (
     <dialog ref={ref} onClose={onChiudi} aria-label={titolo}
       onClick={(e) => { if (e.target === ref.current) onChiudi(); }}
       className="foglio m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-lg border border-border bg-surface p-0 text-text shadow-pop sm:m-auto sm:w-[540px] sm:rounded-lg">
       <div className="flex max-h-[92dvh] flex-col">
+        <div {...maniglia} className="flex-none sm:contents">
         <div className="mx-auto mt-2 h-1 w-10 flex-none rounded-pill bg-border-input sm:hidden" aria-hidden="true" />
         <div className="flex flex-none items-center justify-between px-5 pb-2 pt-3 sm:pt-4">
           <h2 className="text-lg font-semibold">{titolo}</h2>
           <button type="button" onClick={onChiudi} aria-label="Chiudi" className="premibile grid h-touch w-touch place-items-center rounded-md text-text-muted hover:bg-surface-2">{Icona.chiudi}</button>
+        </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">{children}</div>
         {piede && <div className="flex flex-none flex-wrap items-center gap-2 border-t border-border px-5 py-4">{piede}</div>}
@@ -148,6 +182,8 @@ const ICONA_AVVISO = {
 
 export function Toasts() {
   const { toasts } = useApp();
+  const ultimoErrore = toasts.filter((t) => t.tipo === 'errore').at(-1)?.id;
+  useEffect(() => { if (ultimoErrore != null) void vibraErrore(); }, [ultimoErrore]);
   return (
     <div className="pointer-events-none fixed inset-x-0 top-16 z-50 flex flex-col items-center gap-2 px-4">
       {toasts.map((t) => (

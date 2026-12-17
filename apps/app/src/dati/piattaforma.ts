@@ -16,3 +16,10 @@ export async function vibra() {
   const { Haptics, ImpactStyle } = await import('@capacitor/haptics');
   await Haptics.impact({ style: ImpactStyle.Medium });
 }
+
+/** Vibrazione di errore (doppia, diversa da quella di conferma): il cameriere se ne accorge anche senza guardare. */
+export async function vibraErrore() {
+  if (!suAndroid()) return;
+  const { Haptics, NotificationType } = await import('@capacitor/haptics');
+  await Haptics.notification({ type: NotificationType.Error });
+}
