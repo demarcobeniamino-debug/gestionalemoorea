@@ -293,7 +293,7 @@ dependencies = [
 
 [[package]]
 name = "cassa"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "ponte",
  "serde",

@@ -116,8 +116,17 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
     setParziali((x) => [...x, p]); setDigitato(''); setMancia({ k: 'no' });
   };
 
+  // Contanti che non bastano (es. 50 € su 75): i 50 restano come contanti e il resto si paga con la carta (o altro).
+  const cartaMetodo = metodi.find((m) => m.id === 'carta');
+  const restoConAltro = () => {
+    if (!(contanti && !inParti && ricevuto > 0 && ricevuto < residuo)) return;
+    setParziali((x) => [...x, { tipo: 'contanti', importoCents: ricevuto }]);
+    setDigitato('');
+    if (cartaMetodo) setScelta({ k: 'metodo', m: cartaMetodo });
+  };
+
   const incassa = async () => {
-    if (contanti && !inParti && ricevuto < residuo) return toast({ testo: `Mancano ${euro(residuo - ricevuto)}`, tipo: 'errore' });
+    if (contanti && !inParti && ricevuto < residuo) return toast({ testo: `Mancano ${euro(residuo - ricevuto)}: tocca “Il resto con carta” sotto il resto`, tipo: 'errore' });
     const finale = residuo > 0 ? pagamento(contanti && !inParti ? ricevuto : residuo) : null;
     if (typeof finale === 'string') return toast({ testo: finale, tipo: 'errore' });
     const codice = lotteria.trim().toUpperCase();
@@ -274,6 +283,11 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
               <span className="text-base font-semibold">{resto < 0 ? 'Mancano' : 'Resto'}</span>
               <span className={`text-[26px] font-bold tabular-nums ${resto < 0 ? 'text-danger' : 'text-success'}`}>{euro(Math.abs(resto))}</span>
             </div>
+          )}
+          {!inParti && resto < 0 && ricevuto > 0 && (
+            <Pulsante taglia="lg" variante="primario" onClick={restoConAltro}>
+              {euro(ricevuto)} in contanti · gli altri {euro(-resto)} con {cartaMetodo ? 'carta' : 'un altro metodo'}
+            </Pulsante>
           )}
           <div className="grid grid-cols-4 gap-2">
             {tasti.map((t, i) => (
