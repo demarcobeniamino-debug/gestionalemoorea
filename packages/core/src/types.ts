@@ -266,6 +266,8 @@ export interface Impostazioni {
   abbinamenti?: Record<string, string[]>;
   /** Sconti TheFork: percentuali proposte al conto e categorie che contano come cibo (bevande e coperto esclusi). */
   theFork?: { percentuali: number[]; categorieIds: string[] };
+  /** Fondo cassa fisso: si conta da solo ogni giorno, senza reinserirlo (un fondo segnato nel giorno lo sostituisce). */
+  fondoCassaCents?: number;
   /** Regole dei gruppi di varianti, per nome del gruppo (es. "Gusti": obbligatoria, max 3). */
   gruppiVarianti?: Record<string, RegolaGruppo>;
   /** POS bancari del locale: collegati alla cassa (Protocollo 17) o usati a mano. */

@@ -511,6 +511,16 @@ describe('Data di gestione', () => {
     expect(g.incassoAperto).toBeGreaterThan(0);
     await db.chiusuraFiscale({}, 'z1');
     await coda.elabora();
+    // Chiuso il 15 (in ritardo, il 16): senza scontrini nuovi la gestione è il 16.
     expect(await db.giornataGestione()).toMatchObject({ oggi: '2026-12-16', gestione: '2026-12-16', scontriniAperti: 0 });
+    const c2 = await db.apriTavolo('t2', 2, OP);
+    await db.aggiungiRiga(c2.id, { articoloId: art(db, 'Polpo Scottato') });
+    await db.invia(c2.id, 'k2', OP);
+    await db.incassa(c2.id, { pagamenti: [{ tipo: 'carta', importoCents: 2000 + 2 * db.setup().locale.copertoCents }] }, 'i2');
+    await coda.elabora();
+    t = new Date(2026, 11, 16, 23, 30);
+    await db.chiusuraFiscale({}, 'z2'); await coda.elabora();
+    // Fatta anche la chiusura del 16: la data di gestione passa al 17, anche se l'orologio è ancora sul 16.
+    expect(await db.giornataGestione()).toMatchObject({ oggi: '2026-12-16', gestione: '2026-12-17' });
   });
 });

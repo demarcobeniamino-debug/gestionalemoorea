@@ -107,7 +107,7 @@ export function Cassa() {
 
   return (
     <div className="flex h-full flex-col bg-bg text-text">
-      <Testata titolo="Cassa e statistiche" sotto={oggi ? (giornata ? `Data di gestione: ${nomeGiorno(giornata.gestione)}${daChiudere ? ' · manca la chiusura' : ''}` : 'Giornata di servizio in corso') : etichettaPeriodo(periodo)} indietro="/sala" />
+      <Testata titolo="Cassa e statistiche" sotto={oggi ? (giornata ? `Data di gestione: ${nomeGiorno(giornata.gestione)}${daChiudere ? ' · manca la chiusura' : giornata.gestione > giornata.oggi ? ` · ${etichettaGiorno(giornata.oggi)} già chiuso` : ''}` : 'Giornata di servizio in corso') : etichettaPeriodo(periodo)} indietro="/sala" />
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 p-4 md:p-6">
           <div role="tablist" aria-label="Sezioni della cassa" className="flex gap-1 overflow-x-auto border-b border-border">

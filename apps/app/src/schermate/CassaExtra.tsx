@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Bed, Calculator, CheckCircle, Coins, LockOpen, UserCircle, Vault } from '@phosphor-icons/react';
 import { euro, TIPI_INCASSO_SOSPESO, type Caparra, type MovimentoCassa, type Sospeso, type TipoMovimentoCassa, type TipoPagamento } from '@gr/core';
-import { nuovaChiave, useApp, useAzione } from '../dati/contesto';
+import { nuovaChiave, useApp, useAzione, useDati } from '../dati/contesto';
 import { CampoEuro, Testo, Segmenti } from '../ui/campi';
 import { Foglio, Pulsante } from '../ui/primitivi';
 
@@ -41,8 +41,14 @@ export function Cassetto({ contantiIncassati }: { contantiIncassati: number }) {
   const [importo, setImporto] = useState(0);
   const [causale, setCausale] = useState('');
 
+  const impostazioni = useDati((d) => d.setup().impostazioni);
+  const fondoFisso = impostazioni?.fondoCassaCents ?? 0;
+  const [fisso, setFisso] = useState(true);
   const somma = (t: TipoMovimentoCassa) => (movimenti ?? []).filter((m) => m.tipo === t).reduce((s, m) => s + m.importoCents, 0);
-  const atteso = somma('fondo') + somma('versamento') - somma('prelievo') + contantiIncassati;
+  // Fondo del giorno: quello segnato oggi, altrimenti il fondo fisso (non serve reinserirlo ogni giorno).
+  const fondoAuto = somma('fondo') === 0 && fondoFisso > 0;
+  const fondo = fondoAuto ? fondoFisso : somma('fondo');
+  const atteso = fondo + somma('versamento') - somma('prelievo') + contantiIncassati;
   const ultimoConteggio = (movimenti ?? []).filter((m) => m.tipo === 'conteggio').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const differenza = ultimoConteggio ? ultimoConteggio.importoCents - atteso : null;
 
@@ -54,14 +60,19 @@ export function Cassetto({ contantiIncassati }: { contantiIncassati: number }) {
     if (!nuovo) return;
     if (importo <= 0 && nuovo !== 'conteggio') throw new Error('Scrivi l’importo');
     if (nuovo === 'prelievo' && !causale.trim()) throw new Error('Scrivi la causale del prelievo');
-    await db.registraMovimento(nuovo, importo, causale.trim(), nuovaChiave(), operatore ?? undefined);
+    if (nuovo === 'fondo' && fisso) {
+      // Fondo fisso: si salva nelle impostazioni e vale da oggi in poi, senza movimento del giorno.
+      await db.salvaImpostazioni({ ...(impostazioni ?? {}), fondoCassaCents: importo });
+    } else {
+      await db.registraMovimento(nuovo, importo, causale.trim(), nuovaChiave(), operatore ?? undefined);
+    }
     setNuovo(null); setImporto(0); setCausale('');
   }, 'Registrato');
 
   return (
     <div className="flex flex-col gap-5">
       <section className="grid gap-3 sm:grid-cols-4">
-        <Riquadro etichetta="Fondo + versamenti" valore={euro(somma('fondo') + somma('versamento'))} />
+        <Riquadro etichetta={fondoAuto ? `Fondo fisso${somma('versamento') ? ' + versamenti' : ''}` : 'Fondo + versamenti'} valore={euro(fondo + somma('versamento'))} />
         <Riquadro etichetta="Contanti incassati" valore={euro(contantiIncassati)} />
         <Riquadro etichetta="Prelievi" valore={euro(somma('prelievo'))} />
         <Riquadro etichetta="Contante atteso nel cassetto" valore={euro(atteso)} forte />
@@ -74,14 +85,14 @@ export function Cassetto({ contantiIncassati }: { contantiIncassati: number }) {
       )}
       <div className="flex flex-wrap gap-2">
         {MOVIMENTI.map((m) => (
-          <Pulsante key={m.tipo} taglia="md" icona={m.icona} onClick={() => { setNuovo(m.tipo); setToccato(false); setImporto(m.tipo === 'conteggio' ? atteso : 0); }}>{m.nome}</Pulsante>
+          <Pulsante key={m.tipo} taglia="md" icona={m.icona} onClick={() => { setNuovo(m.tipo); setToccato(false); setFisso(true); setImporto(m.tipo === 'conteggio' ? atteso : m.tipo === 'fondo' ? fondoFisso : 0); }}>{m.tipo === 'fondo' && fondoFisso ? `Fondo cassa: ${euro(fondoFisso)}` : m.nome}</Pulsante>
         ))}
         <span className="flex-1" />
         <Pulsante taglia="md" icona={<LockOpen size={18} weight="bold" aria-hidden />} disabled={!stampaDaQui || inCorso}
           onClick={() => void esegui(() => db.apriCassetto(nuovaChiave()), 'Cassetto aperto')}>Apri cassetto</Pulsante>
       </div>
       <section aria-label="Movimenti di oggi" className="rounded-lg border border-border bg-surface">
-        {!movimenti?.length ? <p className="p-6 text-center text-text-muted">Nessun movimento oggi. Inizia dal fondo cassa.</p> : (
+        {!movimenti?.length ? <p className="p-6 text-center text-text-muted">{fondoFisso ? `Nessun movimento oggi. Il fondo cassa fisso (${euro(fondoFisso)}) è già contato.` : 'Nessun movimento oggi. Inizia dal fondo cassa.'}</p> : (
           <ul className="divide-y divide-border">
             {movimenti.map((m: MovimentoCassa) => (
               <li key={m.id} className="flex items-center gap-3 px-4 py-3">
@@ -98,7 +109,13 @@ export function Cassetto({ contantiIncassati }: { contantiIncassati: number }) {
         <p className="mb-4 text-sm text-text-muted">{MOVIMENTI.find((x) => x.tipo === nuovo)?.testo}</p>
         <div className="flex flex-col gap-4">
           <CampoEuro etichetta={nuovo === 'conteggio' ? 'Contante contato' : 'Importo'} valore={importo} onCambia={(c) => { setToccato(true); setImporto(c ?? 0); }} />
-          <Testo etichetta={nuovo === 'prelievo' ? 'Causale' : 'Nota (facoltativa)'} value={causale} onChange={(e) => setCausale(e.target.value)} placeholder={nuovo === 'prelievo' ? 'es. pagato il pescivendolo' : ''} />
+          {nuovo === 'fondo' && (
+            <label className="flex items-start gap-3 rounded-md bg-surface-2 p-3 text-sm">
+              <input type="checkbox" checked={fisso} onChange={(e) => setFisso(e.target.checked)} className="mt-0.5 h-5 w-5 accent-[var(--c-accent)]" />
+              <span><strong>Fondo fisso, uguale tutti i giorni</strong><span className="block text-text-muted">Non dovrai reinserirlo. Toglilo se oggi nel cassetto c’è un fondo diverso: vale solo per oggi.</span></span>
+            </label>
+          )}
+          {!(nuovo === 'fondo' && fisso) && <Testo etichetta={nuovo === 'prelievo' ? 'Causale' : 'Nota (facoltativa)'} value={causale} onChange={(e) => setCausale(e.target.value)} placeholder={nuovo === 'prelievo' ? 'es. pagato il pescivendolo' : ''} />}
           <Pulsante variante="primario" taglia="lg" caricamento={inCorso} onClick={salva}>Registra</Pulsante>
         </div>
       </Foglio>
