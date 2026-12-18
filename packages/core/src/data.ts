@@ -1,4 +1,4 @@
-import { giornoServizioOggi, piuGiorni } from './periodo';
+import { giornoServizioOggi } from './periodo';
 import { istantiPeriodo } from './periodo';
 // Livello dati. Due implementazioni con la stessa interfaccia:
 //  - FakeDataLayer: in memoria (modalità demo e test);
@@ -694,7 +694,8 @@ export class FakeDataLayer implements DataLayer {
     const aperti = [...this._documenti.values()].filter((d) => (d.tipo === 'documento_commerciale' || d.tipo === 'reso') && (d.stato === 'emesso' || d.stato === 'annullato') && (!z || d.createdAt > z))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return {
-      oggi, gestione: aperti[0] ? giornoServizioOggi(new Date(aperti[0].createdAt)) : z && [...this._documenti.values()].some((d) => d.tipo === 'documento_commerciale' && d.createdAt <= z && giornoServizioOggi(new Date(d.createdAt)) >= oggi) ? piuGiorni(oggi, 1) : oggi, ultimaZ: z,
+      // La data di gestione cambia alle 5 del mattino; resta indietro solo se ci sono scontrini di un giorno prima non chiusi.
+      oggi, gestione: aperti[0] ? giornoServizioOggi(new Date(aperti[0].createdAt)) : oggi, ultimaZ: z,
       scontriniAperti: aperti.length, incassoAperto: aperti.reduce((t, d) => t + d.totaleCents, 0),
     };
   }

@@ -520,7 +520,7 @@ describe('Data di gestione', () => {
     await coda.elabora();
     t = new Date(2026, 11, 16, 23, 30);
     await db.chiusuraFiscale({}, 'z2'); await coda.elabora();
-    // Fatta anche la chiusura del 16: la data di gestione passa al 17, anche se l'orologio è ancora sul 16.
-    expect(await db.giornataGestione()).toMatchObject({ oggi: '2026-12-16', gestione: '2026-12-17' });
+    // Fatta anche la chiusura del 16: la data resta il 16 fino alle 5 del mattino (due Z nella stessa serata = stessa giornata).
+    expect(await db.giornataGestione()).toMatchObject({ oggi: '2026-12-16', gestione: '2026-12-16', scontriniAperti: 0 });
   });
 });
