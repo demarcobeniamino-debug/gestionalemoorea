@@ -1,3 +1,4 @@
+import { giornoServizioOggi } from './periodo';
 import { istantiPeriodo } from './periodo';
 // Livello dati. Due implementazioni con la stessa interfaccia:
 //  - FakeDataLayer: in memoria (modalità demo e test);
@@ -46,6 +47,13 @@ export interface ChiusuraFiscale {
 }
 
 export interface Operatore { id: string; nome: string; ruolo: string }
+
+/** Data di gestione: il giorno ancora da chiudere con lo Z. Se è prima di oggi, manca una chiusura. */
+export interface GiornataGestione {
+  oggi: string; gestione: string; ultimaZ?: string;
+  /** Scontrini emessi dopo l'ultimo Z (finiranno nel prossimo). */
+  scontriniAperti: number; incassoAperto: number;
+}
 
 export interface EsitoLavoro {
   ok: boolean; errore?: string; incerto?: boolean; zNumero?: number; docNumero?: number; data?: string; matricola?: string;
@@ -109,6 +117,8 @@ export interface DataLayer {
   chiudiProforma(comandaId: string, p: { motivo: string; nome?: string; stampa?: boolean }, idempotencyKey: string, operatore?: Operatore): Promise<void>;
   /** Chiusure fiscali fatte (più recenti per prime). */
   chiusure(giorni: number): Promise<ChiusuraFiscale[]>;
+  /** Data di gestione e scontrini non ancora chiusi. */
+  giornataGestione(): Promise<GiornataGestione>;
   /** Chiusura fiscale (Z) con i totali della giornata. */
   chiusuraFiscale(totali: object, idempotencyKey: string, operatore?: Operatore): Promise<void>;
   /** Conti, righe e scontrini degli ultimi n giorni di servizio (1 = oggi). */
@@ -677,6 +687,16 @@ export class FakeDataLayer implements DataLayer {
       this._chiusure.push({ totali, quando: this.now().toISOString(), jobId: j.id });
       return j;
     });
+  }
+  async giornataGestione(): Promise<GiornataGestione> {
+    const oggi = giornoServizioOggi(this.now());
+    const z = [...this._lavori.values()].filter((j) => j.tipo === 'chiusura_fiscale' && j.stato === 'stampato').map((j) => j.createdAt).sort().at(-1);
+    const aperti = [...this._documenti.values()].filter((d) => (d.tipo === 'documento_commerciale' || d.tipo === 'reso') && (d.stato === 'emesso' || d.stato === 'annullato') && (!z || d.createdAt > z))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return {
+      oggi, gestione: aperti[0] ? giornoServizioOggi(new Date(aperti[0].createdAt)) : oggi, ultimaZ: z,
+      scontriniAperti: aperti.length, incassoAperto: aperti.reduce((t, d) => t + d.totaleCents, 0),
+    };
   }
   async chiusure(giorni: number): Promise<ChiusuraFiscale[]> {
     const da = this.now().getTime() - giorni * 24 * 3600_000;

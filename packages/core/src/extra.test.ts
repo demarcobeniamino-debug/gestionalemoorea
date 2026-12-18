@@ -494,3 +494,23 @@ describe('Conto separato per piatti', () => {
     expect(db.comanda(c.id)!.stato).toBe('chiusa');
   });
 });
+
+describe('Data di gestione', () => {
+  it('se ieri non è stato fatto lo Z, la data di gestione resta ieri con i suoi scontrini; dopo lo Z torna oggi', async () => {
+    let t = new Date(2026, 11, 15, 21, 0);
+    const db = new FakeDataLayer(seedDemo(), () => t);
+    const coda = new CodaStampa(db, new TrasportoSimulato());
+    const c = await db.apriTavolo('t1', 2, OP);
+    await db.aggiungiRiga(c.id, { articoloId: art(db, 'Polpo Scottato') });
+    await db.invia(c.id, 'k', OP);
+    await db.incassa(c.id, { pagamenti: [{ tipo: 'carta', importoCents: 2000 + 2 * db.setup().locale.copertoCents }] }, 'i');
+    await coda.elabora();
+    t = new Date(2026, 11, 16, 17, 0); // il giorno dopo, nessuno ha fatto la chiusura
+    const g = await db.giornataGestione();
+    expect(g).toMatchObject({ oggi: '2026-12-16', gestione: '2026-12-15', scontriniAperti: 1 });
+    expect(g.incassoAperto).toBeGreaterThan(0);
+    await db.chiusuraFiscale({}, 'z1');
+    await coda.elabora();
+    expect(await db.giornataGestione()).toMatchObject({ oggi: '2026-12-16', gestione: '2026-12-16', scontriniAperti: 0 });
+  });
+});

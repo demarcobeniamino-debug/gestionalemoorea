@@ -12,6 +12,7 @@ import { Testata } from '../ui/Testata';
 import { Foglio, Pulsante, Spinner } from '../ui/primitivi';
 import { Segmenti } from '../ui/campi';
 import { puoGestire } from '../dati/ruoli';
+import { nomeGiorno, useGiornata } from '../ui/Giornata';
 
 const PAGAMENTI: Record<TipoPagamento, string> = {
   contanti: 'Contanti', carta: 'Carta', buono_pasto: 'Buoni pasto', prepagata: 'Prepagata', sospeso: 'Sospeso', camera: 'Addebito camera', bonifico: 'Bonifico',
@@ -56,11 +57,15 @@ export function Cassa() {
   const [errore, setErrore] = useState<string | null>(null);
   const [annulla, setAnnulla] = useState<Documento | null>(null);
   const [reso, setReso] = useState<Documento | null>(null);
+  const giornata = useGiornata();
+  // Se manca una chiusura, "Oggi" mostra tutto quello che lo Z deve ancora chiudere (dalla data di gestione a oggi).
+  const daChiudere: Periodo | null = giornata && giornata.gestione < giornata.oggi ? { dal: giornata.gestione, al: giornata.oggi } : null;
   const [chiusura, setChiusura] = useState(false);
   const [fattura, setFattura] = useState<Documento | Documento[] | null>(null);
   /** Fattura riepilogativa: scontrini scelti. */
   const [scelti, setScelti] = useState<string[] | null>(null);
-  const [parametri] = useSearchParams();
+  const [parametri, setParametri] = useSearchParams();
+  useEffect(() => { if (parametri.get('chiusura') === '1') { setChiusura(true); setParametri({}, { replace: true }); } }, [parametri, setParametri]);
   const [scheda, setScheda] = useState<'riepilogo' | 'cassetto' | 'sospesi' | 'caparre' | 'invii' | 'chiusure' | 'fatture'>(parametri.get('scheda') === 'invii' ? 'invii' : 'riepilogo');
   const daGuardare = useInviiDaGuardare();
 
@@ -68,11 +73,11 @@ export function Cassa() {
     try {
       setErrore(null);
       // Oggi: la giornata in corso (come prima). Altri periodi: anche il periodo prima, per il confronto.
-      const [d, p] = await Promise.all([oggi ? db.datiPeriodo(1) : db.datiPeriodo(periodo), oggi ? Promise.resolve(null) : db.datiPeriodo(prima)]);
+      const [d, p] = await Promise.all([oggi ? db.datiPeriodo(daChiudere ?? 1) : db.datiPeriodo(periodo), oggi ? Promise.resolve(null) : db.datiPeriodo(prima)]);
       setDati(d); setDatiPrima(p);
     }
     catch (e) { setErrore((e as Error).message); }
-  }, [db, oggi, periodo, prima]);
+  }, [db, oggi, periodo, prima, daChiudere?.dal, daChiudere?.al]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void carica(); }, [carica, versione]);
 
   const r = useMemo(() => (dati ? riepilogo(dati, setup) : null), [dati, setup]);
@@ -102,7 +107,7 @@ export function Cassa() {
 
   return (
     <div className="flex h-full flex-col bg-bg text-text">
-      <Testata titolo="Cassa e statistiche" sotto={oggi ? 'Giornata di servizio in corso' : etichettaPeriodo(periodo)} indietro="/sala" />
+      <Testata titolo="Cassa e statistiche" sotto={oggi ? (giornata ? `Data di gestione: ${nomeGiorno(giornata.gestione)}${daChiudere ? ' · manca la chiusura' : ''}` : 'Giornata di servizio in corso') : etichettaPeriodo(periodo)} indietro="/sala" />
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 p-4 md:p-6">
           <div role="tablist" aria-label="Sezioni della cassa" className="flex gap-1 overflow-x-auto border-b border-border">
@@ -299,7 +304,7 @@ export function Cassa() {
         onChiudi={() => { setFattura(null); setScelti(null); }} />}
       {reso && <FoglioReso documento={reso} tavolo={nomeTavolo(reso.comandaId)} onChiudi={() => { setReso(null); void carica(); }} />}
       {annulla && <FoglioAnnullo documento={annulla} tavolo={nomeTavolo(annulla.comandaId)} onChiudi={() => { setAnnulla(null); void carica(); }} />}
-      {chiusura && r && <FoglioChiusura totali={totaliChiusura(r)} incasso={r.incassoCents} aperti={r.aperti.tavoli} onChiudi={() => { setChiusura(false); void carica(); }} />}
+      {chiusura && r && <FoglioChiusura totali={totaliChiusura(r)} incasso={giornata ? giornata.incassoAperto : r.incassoCents} aperti={r.aperti.tavoli} giornata={giornata} onChiudi={() => { setChiusura(false); void carica(); }} />}
     </div>
   );
 }
@@ -363,21 +368,31 @@ function FoglioReso({ documento, tavolo, onChiudi }: { documento: Documento; tav
   );
 }
 
-function FoglioChiusura({ totali, incasso, aperti, onChiudi }: { totali: object; incasso: number; aperti: number; onChiudi: () => void }) {
+function FoglioChiusura({ totali, incasso, aperti, giornata, onChiudi }: { totali: object; incasso: number; aperti: number; giornata: ReturnType<typeof useGiornata>; onChiudi: () => void }) {
   const { db, operatore } = useApp();
   const { esegui, inCorso } = useAzione();
   const [chiave] = useState(nuovaChiave);
+  const vuota = giornata != null && giornata.scontriniAperti === 0;
+  const [confermaVuota, setConfermaVuota] = useState(false);
   const vai = async () => {
+    if (vuota && !confermaVuota) { setConfermaVuota(true); return; }
     const ok = await esegui(() => db.chiusuraFiscale(totali, chiave, operatore ?? undefined), 'Chiusura inviata alla cassa');
     if (ok) onChiudi();
   };
   return (
-    <Foglio aperto onChiudi={onChiudi} titolo="Chiusura fiscale (Z)" piede={<>
+    <Foglio aperto onChiudi={onChiudi} titolo={giornata ? `Chiusura di ${nomeGiorno(giornata.gestione)}` : 'Chiusura fiscale (Z)'} piede={<>
       <span className="flex-1" />
       <Pulsante taglia="md" onClick={onChiudi}>Non ora</Pulsante>
-      <Pulsante variante="primario" taglia="md" caricamento={inCorso} onClick={() => void vai()}>Chiudi la giornata</Pulsante>
+      <Pulsante variante={vuota && confermaVuota ? 'pericolo' : 'primario'} taglia="md" caricamento={inCorso} onClick={() => void vai()}>{vuota && confermaVuota ? 'Sì, chiudi lo stesso' : 'Chiudi la giornata'}</Pulsante>
     </>}>
-      <p className="text-base">Incasso della giornata: <strong className="tabular-nums">{euro(incasso)}</strong>.</p>
+      {vuota ? (
+        <p role="alert" className="rounded-md border border-warning px-3 py-2 text-base">
+          <strong>Non c’è nessuno scontrino da chiudere</strong>{giornata?.ultimaZ ? ` dall’ultima chiusura (${new Date(giornata.ultimaZ).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })})` : ''}.
+          La chiusura si fa <strong>una volta, a fine serata</strong>: se la fai adesso esce uno Z a zero e quella vera la rifai stasera.
+        </p>
+      ) : (
+        <p className="text-base">{giornata?.scontriniAperti ?? ''} {giornata ? (giornata.scontriniAperti === 1 ? 'scontrino da chiudere' : 'scontrini da chiudere') : 'Incasso della giornata'}: <strong className="tabular-nums">{euro(incasso)}</strong>.</p>
+      )}
       {aperti > 0 && (
         <p role="alert" className="mt-3 rounded-md border border-warning px-3 py-2 text-sm">
           Ci sono ancora <strong>{aperti} tavoli aperti</strong>. Dopo la chiusura i loro scontrini finiranno nella giornata di domani.

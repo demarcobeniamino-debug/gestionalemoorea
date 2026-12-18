@@ -379,17 +379,24 @@ export class SupabaseDataLayer implements DataLayer {
     await this.caricaServizio();
   }
 
+  async giornataGestione() {
+    const { data, error } = await this.sb.rpc('giornata_gestione', { p_locale: this.localeId });
+    if (error) errore(error);
+    const g = data as { oggi: string; gestione: string; ultimaZ: string | null; scontriniAperti: number; incassoAperto: number };
+    return { ...g, ultimaZ: g.ultimaZ ?? undefined };
+  }
+
   async chiusure(giorni: number): Promise<ChiusuraFiscale[]> {
     const da = new Date(Date.now() - giorni * 24 * 3600_000).toISOString();
     const [{ data, error }, { data: jobs }] = await Promise.all([
       this.sb.from('chiusure').select('*').gte('created_at', da).order('created_at', { ascending: false }),
-      this.sb.from('print_jobs').select('stato, errore, created_at, esito').eq('tipo', 'chiusura_fiscale').gte('created_at', da).order('created_at', { ascending: false }),
+      this.sb.from('print_jobs').select('id, stato, errore, created_at, esito').eq('tipo', 'chiusura_fiscale').gte('created_at', da).order('created_at', { ascending: false }),
     ]);
     if (error) errore(error);
     const lavori = (jobs ?? []) as Riga[];
     return ((data ?? []) as Riga[]).map((c) => {
-      // Il lavoro dello Z più recente dello stesso giorno di servizio.
-      const j = lavori.find((x) => x.created_at.slice(0, 10) >= c.giorno_servizio);
+      // Ogni chiusura ha il suo lavoro di stampa (le vecchie: il più recente dello stesso giorno).
+      const j = lavori.find((x) => x.id === c.lavoro_id) ?? lavori.find((x) => x.created_at.slice(0, 10) >= c.giorno_servizio);
       return {
         giorno: c.giorno_servizio, zNumero: c.rt_z_numero ?? j?.esito?.z ?? undefined, totali: c.totali ?? {}, createdAt: c.created_at,
         stato: j?.stato ?? 'sconosciuto', errore: j?.errore ?? undefined,

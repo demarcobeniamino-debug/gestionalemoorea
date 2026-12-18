@@ -1,3 +1,4 @@
+import { AvvisoGiornata } from './Giornata';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp, useOra } from '../dati/contesto';
@@ -37,6 +38,7 @@ export function Testata({ titolo, sotto, indietro, children }: { titolo: ReactNo
       </time>
     </header>
     <AvvisoCassa />
+    <AvvisoGiornata />
     </>
   );
 }
