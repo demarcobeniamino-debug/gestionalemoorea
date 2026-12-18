@@ -45,7 +45,10 @@ const Attesa = () => <div className="grid h-full place-items-center bg-bg"><Spin
 
 function Protetta({ children }: { children: React.ReactElement }) {
   const { operatore } = useApp();
-  return operatore ? children : <Navigate to="/accesso" replace />;
+  if (!operatore) return <Navigate to="/accesso" replace />;
+  // Chi è registrato come Cucina vede solo il monitor della cucina: niente sala, comande o cassa.
+  if (operatore.ruolo === 'cucina') return <Navigate to="/cucina" replace />;
+  return children;
 }
 
 function App() {

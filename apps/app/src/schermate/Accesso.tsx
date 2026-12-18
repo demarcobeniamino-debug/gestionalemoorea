@@ -25,7 +25,7 @@ export function Accesso() {
     setVerifica(true);
     try {
       const o = await db.login(nuovo);
-      if (o) { setOperatore(o); nav('/sala'); return; }
+      if (o) { setOperatore(o); nav(o.ruolo === 'cucina' ? '/cucina' : '/sala'); return; }
       const n = tentativi + 1;
       setTentativi(n); setPin('');
       setErrore(n >= 5 ? 'Troppi tentativi. Riprova tra 30 secondi.' : 'PIN non corretto.');

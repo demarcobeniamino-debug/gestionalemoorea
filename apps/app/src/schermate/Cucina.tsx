@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { BellRinging, ChatCircleText, CheckCircle, Lightning, Warning } from '@phosphor-icons/react';
+import { Link, useNavigate } from 'react-router-dom';
+import { BellRinging, ChatCircleText, CheckCircle, Lightning, UserSwitch, Warning } from '@phosphor-icons/react';
 import { ALLERGENI_ETICHETTA, nomeConto, nomePortata } from '@gr/core';
 import { useApp, useAzione, useDati, useOra } from '../dati/contesto';
 import { Icona, IconaCentro } from '../ui/primitivi';
@@ -9,11 +9,14 @@ const RITARDO_MIN = 20;
 
 // S11: monitor di produzione (cucina o bar). Tocca una riga: pronta. Tocca la testata: tutto pronto.
 export function Cucina() {
-  const { db } = useApp();
+  const { db, operatore, setOperatore } = useApp();
+  const nav = useNavigate();
+  const soloCucina = operatore?.ruolo === 'cucina';
   const { esegui } = useAzione();
   const ora = useOra(10000);
   const { centri, setup } = useDati((d) => ({ centri: d.setup().centri, setup: d.setup() }));
-  const [centroId, setCentroId] = useState(centri[0]?.id);
+  // Lo chef parte dal reparto Cucina, il barista dal Bar.
+  const [centroId, setCentroId] = useState(() => (centri.find((c) => (operatore?.ruolo === 'bar' ? /bar/i : /cucina/i).test(c.nome)) ?? centri[0])?.id);
   const lista = useDati((d) => d.righeDaPreparare(centroId));
   // Messaggi non ancora visti per questo reparto (ultime 3 ore).
   const messaggi = useDati((d) => d.messaggi()).filter((m) => m.centroId === centroId && !m.vistoAt && ora.getTime() - new Date(m.createdAt).getTime() < 3 * 3600_000);
@@ -24,7 +27,10 @@ export function Cucina() {
   return (
     <div className="flex h-full flex-col bg-bg text-text">
       <header className="flex h-16 flex-none items-center gap-4 border-b border-border bg-surface px-5">
-        <Link to="/sala" aria-label="Torna alla sala" className="premibile grid h-10 w-10 place-items-center rounded-md bg-surface-2">{Icona.indietro}</Link>
+        {soloCucina
+          ? <button type="button" onClick={() => { setOperatore(null); nav('/accesso'); }} aria-label={`Esci (${operatore?.nome ?? ''})`}
+              className="premibile flex h-10 items-center gap-2 rounded-md bg-surface-2 px-3 text-sm font-semibold"><UserSwitch size={20} weight="bold" aria-hidden />{operatore?.nome}</button>
+          : <Link to="/sala" aria-label="Torna alla sala" className="premibile grid h-10 w-10 place-items-center rounded-md bg-surface-2">{Icona.indietro}</Link>}
         <div role="tablist" aria-label="Reparto" className="flex gap-1 rounded-pill bg-bg p-1">
           {centri.map((c) => (
             <button key={c.id} type="button" role="tab" aria-selected={c.id === centroId} onClick={() => setCentroId(c.id)}

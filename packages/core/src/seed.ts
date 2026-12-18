@@ -109,6 +109,7 @@ export function seedMoorea(): Setup {
       { id: 'op-aldo', nome: 'Aldo', pin: '1111', ruolo: 'cameriere' },
       { id: 'op-luca', nome: 'Luca', pin: '2222', ruolo: 'cameriere' },
       { id: 'op-benny', nome: 'Benny', pin: '9999', ruolo: 'responsabile' },
+      { id: 'op-chef', nome: 'Chef', pin: '3333', ruolo: 'cucina' },
     ],
   };
 }
