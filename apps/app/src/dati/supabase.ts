@@ -43,6 +43,9 @@ const MESSAGGI: Record<string, string> = {
   FATTURA_GIA_EMESSA: 'Questo scontrino ha già la sua fattura.',
   CAPARRA_NON_DISPONIBILE: 'Questa caparra è già stata usata o restituita.',
   CONTO_CON_SCONTRINO: 'Su questo conto c’è già uno scontrino: annullalo prima dalla Cassa.',
+  CONTO_CHIUSO: 'Il conto è già chiuso.',
+  RIGA_STORNATA: 'Questo piatto è già stato stornato.',
+  PREZZO_NON_VALIDO: 'Il prezzo non può essere negativo.',
   TAVOLO_OCCUPATO: 'Uno dei tavoli è già occupato o unito a un altro conto.',
   SOLO_AL_TAVOLO: 'Solo un conto al tavolo può avere tavoli uniti.',
   SOLO_NON_FISCALI: 'Solo le stampe non fiscali si possono rimandare così.',
@@ -639,6 +642,15 @@ export class SupabaseDataLayer implements DataLayer {
       if (e2) errore(e2);
     }
     await this.caricaServizio();
+  }
+
+  async cambiaPrezzo(rigaId: string, prezzoCents: number, operatore?: Operatore) {
+    const r = this._righe.find((x) => x.id === rigaId);
+    if (!r) throw new ErroreDominio('Riga inesistente');
+    const prima = r.prezzoUnitarioCents;
+    this._righe = this._righe.map((x) => (x.id === rigaId ? { ...x, prezzoUnitarioCents: prezzoCents } : x)); this.emit();
+    const { error } = await this.sb.rpc('cambia_prezzo_riga', { p_riga: rigaId, p_prezzo: prezzoCents, p_operatore: operatore?.id ?? null });
+    if (error) { this._righe = this._righe.map((x) => (x.id === rigaId ? { ...x, prezzoUnitarioCents: prima } : x)); this.emit(); errore(error); }
   }
 
   async offri(rigaId: string, omaggio: boolean) {

@@ -92,6 +92,8 @@ export interface DataLayer {
   storna(rigaId: string, motivo: string, idempotencyKey: string, operatore?: Operatore, quantita?: number): Promise<void>;
   /** Offerto dalla casa: il piatto resta (cucina e bar non ricevono niente), sul conto vale 0. */
   offri(rigaId: string, omaggio: boolean, operatore?: Operatore): Promise<void>;
+  /** Prezzo diverso solo per questo conto (il listino non cambia). */
+  cambiaPrezzo(rigaId: string, prezzoCents: number, operatore?: Operatore): Promise<void>;
   segnaPronte(rigaIds: string[]): Promise<void>;
   preconto(comandaId: string, idempotencyKey: string, persone?: number): Promise<void>;
   incassa(comandaId: string, incasso: Incasso, idempotencyKey: string, operatore?: Operatore): Promise<Documento>;
@@ -318,6 +320,16 @@ export class FakeDataLayer implements DataLayer {
     if (r.stato === 'stornata') throw new ErroreDominio('Questo piatto è già stato stornato');
     if (this.documenti(r.comandaId).some((d) => ['emesso', 'in_emissione', 'da_verificare'].includes(d.stato))) throw new ErroreDominio('Il conto è già stato pagato in parte');
     r.omaggio = omaggio; const c = this._comande.get(r.comandaId); if (c) c.version++;
+    this.emit();
+  }
+
+  async cambiaPrezzo(rigaId: string, prezzoCents: number) {
+    const r = this._righe.get(rigaId);
+    if (!r) throw new ErroreDominio('Riga inesistente');
+    if (prezzoCents < 0) throw new ErroreDominio('Il prezzo non può essere negativo');
+    if (r.stato === 'stornata') throw new ErroreDominio('Questo piatto è già stato stornato');
+    if (this.documenti(r.comandaId).some((d) => ['emesso', 'in_emissione', 'da_verificare'].includes(d.stato))) throw new ErroreDominio('Il conto è già stato pagato in parte');
+    r.prezzoUnitarioCents = prezzoCents; const c = this._comande.get(r.comandaId); if (c) c.version++;
     this.emit();
   }
 

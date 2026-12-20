@@ -155,7 +155,7 @@ export function Conto() {
           <div className="flex flex-1 flex-col rounded-lg bg-surface p-4 md:p-5">
             <h2 className="mb-2 text-sm font-semibold text-text-muted">Riepilogo</h2>
             <div className="flex flex-col gap-1.5">
-              {!emessi.length && <p className="-mt-1 mb-1 text-xs text-text-muted">Tocca un piatto per toglierlo dal conto o offrirlo.</p>}
+              {!emessi.length && <p className="-mt-1 mb-1 text-xs text-text-muted">Tocca un piatto per cambiarne il prezzo, toglierlo dal conto o offrirlo.</p>}
               {righe.filter((r) => r.stato !== 'stornata').map((r) => (
                 <button key={r.id} type="button" disabled={!!emessi.length} onClick={() => setRigaScelta(r)}
                   aria-label={`${r.quantita} ${r.descrizione}, ${euro(importoRiga(r))}. Tocca per togliere o offrire`}
@@ -265,7 +265,7 @@ export function Conto() {
       </Foglio>
       <FoglioSconto aperto={scontoAperto} totaleCents={conto.totaleCents} onChiudi={() => setScontoAperto(false)}
         onApplica={(sc) => { setSconto(sc); setScontoAperto(false); }} />
-      <FoglioRigaInviata riga={rigaScelta} onChiudi={() => setRigaScelta(null)} conferma={confermaRiga.chiedi} />
+      <FoglioRigaInviata riga={rigaScelta ? righe.find((x) => x.id === rigaScelta.id) ?? null : null} onChiudi={() => setRigaScelta(null)} conferma={confermaRiga.chiedi} />
       {confermaRiga.ui}
     </div>
   );

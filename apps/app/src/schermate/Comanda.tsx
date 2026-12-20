@@ -18,6 +18,7 @@ import { FoglioVoceLibera } from './VoceLibera';
 import { FoglioMessaggio } from './Messaggi';
 import { FoglioClienteTavolo } from './Clienti';
 import { FoglioMenuFisso } from './MenuFisso';
+import { CampoEuro } from '../ui/campi';
 
 const PORTATE = [0, 1, 2, 3, 9];
 const RAPIDI = '__rapidi';
@@ -193,7 +194,7 @@ export function ComandaSchermata() {
                       )}
                       <button type="button"
                         onClick={() => daInv ? setRigaNuova(r) : r.stato !== 'stornata' && setStorno(r)}
-                        aria-label={`${r.quantita} ${r.descrizione}, ${euro(importoRiga(r))}${daInv ? ', da inviare. Tocca per cambiare o togliere' : '. Tocca per stornare'}`}
+                        aria-label={`${r.quantita} ${r.descrizione}, ${euro(importoRiga(r))}${daInv ? ', da inviare. Tocca per cambiare quantità o prezzo, o togliere' : '. Tocca per cambiare prezzo, offrire o stornare'}`}
                         className={`premibile min-w-0 flex-1 w-full rounded-md px-2 py-1.5 text-left text-[15px] tabular-nums ${daInv ? 'bg-[color-mix(in_srgb,var(--c-accent)_12%,transparent)]' : 'text-text-muted'} ${r.id === ultima ? 'riga-nuova' : ''}`}>
                         <span className={`flex justify-between gap-2 ${r.stato === 'stornata' ? 'line-through' : ''}`}>
                           <span className={daInv ? 'font-semibold text-text' : ''}>{r.quantita} × {r.descrizione}{r.articoloId === null && <PencilSimpleLine size={13} weight="bold" aria-label="voce libera" className="ml-1 inline align-[-1px] text-text-muted" />}</span>
@@ -399,7 +400,7 @@ export function ComandaSchermata() {
       <FoglioMenuFisso articolo={menuAperto} comandaId={comanda.id} onChiudi={() => setMenuAperto(null)} />
       <FoglioVarianti articolo={varianti} onChiudi={() => setVarianti(null)} onConferma={(a, extra) => { aggiungi(a, extra); setVarianti(null); }} />
 
-      <FoglioRigaInviata riga={storno} onChiudi={() => setStorno(null)} conferma={conferma.chiedi} />
+      <FoglioRigaInviata riga={storno ? righe.find((x) => x.id === storno.id) ?? null : null} onChiudi={() => setStorno(null)} conferma={conferma.chiedi} />
       <FoglioRigaNuova riga={rigaNuova ? righe.find((x) => x.id === rigaNuova.id) ?? null : null} onChiudi={() => setRigaNuova(null)} />
 
       <Foglio aperto={altroMobile} onChiudi={() => setAltroMobile(false)} titolo={titolo}>
@@ -544,6 +545,42 @@ function FoglioAllergeni({ aperto, valore, onChiudi, onSalva }: {
   );
 }
 
+/** Prezzo diverso solo per questo conto: cambia la riga, il listino resta com'è. Ai camerieri serve il PIN di un responsabile. */
+export function SezionePrezzo({ riga, onFatto }: { riga: RigaComanda; onFatto?: () => void }) {
+  const { db, operatore } = useApp();
+  const { esegui, inCorso } = useAzione();
+  const [prezzo, setPrezzo] = useState<number | null>(riga.prezzoUnitarioCents);
+  const [pin, setPin] = useState('');
+  const [chiediPin, setChiediPin] = useState(false);
+  const [errore, setErrore] = useState<string | null>(null);
+  useEffect(() => { setPrezzo(riga.prezzoUnitarioCents); setPin(''); setChiediPin(false); setErrore(null); }, [riga.id, riga.prezzoUnitarioCents]);
+  const cambiato = prezzo != null && prezzo !== riga.prezzoUnitarioCents;
+  const salva = async () => {
+    if (prezzo == null) return;
+    let chi = operatore ?? undefined;
+    if (!puoGestire(operatore?.ruolo)) {
+      if (!chiediPin) return setChiediPin(true);
+      const r = await verificaResponsabile(db, pin).catch(() => null);
+      if (!r) { setPin(''); return setErrore('Serve il PIN di un responsabile'); }
+      chi = r;
+    }
+    const ok = await esegui(() => db.cambiaPrezzo(riga.id, prezzo, chi), `${riga.descrizione}: ${euro(prezzo)} su questo conto`);
+    if (ok) { setChiediPin(false); setPin(''); onFatto?.(); }
+  };
+  return (
+    <section className="rounded-md border border-border p-3">
+      <h3 className="mb-1 text-base font-bold">Prezzo su questo conto</h3>
+      <p className="mb-3 text-sm text-text-muted">Cambia solo per questo tavolo{riga.quantita > 1 ? `, a porzione (× ${riga.quantita})` : ''}. Il prezzo nel menu resta uguale.</p>
+      <div className="flex items-end gap-2">
+        <CampoEuro etichetta="Prezzo" valore={prezzo} onCambia={(v) => { setPrezzo(v); setErrore(null); }} className="flex-1" />
+        <Pulsante variante="primario" disabled={!cambiato} caricamento={inCorso} onClick={() => void salva()}>{chiediPin ? 'Conferma con il PIN' : 'Applica'}</Pulsante>
+      </div>
+      {chiediPin && <div className="mt-3"><TastierinoPin pin={pin} onCambia={(p) => { setPin(p); setErrore(null); }} /></div>}
+      {errore && <p role="alert" className="mt-2 text-sm font-semibold text-danger">{errore}</p>}
+    </section>
+  );
+}
+
 const MOTIVI_STORNO = ['Errore del cameriere', 'Il cliente ha cambiato idea', 'Piatto non riuscito', 'Piatto finito'];
 
 /** Riga già inviata: offrirla (resta, vale 0, nessun ticket) oppure toglierla (storno al suo reparto). */
@@ -584,6 +621,7 @@ export function FoglioRigaInviata({ riga, onChiudi, conferma }: { riga: RigaComa
           Rinvia questo piatto a {reparto2!.nome}
         </Pulsante>
       )}
+      {riga && !riga.omaggio && <div className="mb-6"><SezionePrezzo riga={riga} /></div>}
       <section className="mb-6">
         <h3 className="mb-1 text-base font-bold">{riga?.omaggio ? 'Offerto dalla casa' : 'Offrire?'}</h3>
         <p className="mb-3 text-sm text-text-muted">{riga?.omaggio ? 'Il piatto è sul conto a 0 €. Puoi rimetterlo a pagamento.' : `Il piatto resta e si serve: sul conto vale 0 €. ${reparto ? `${reparto} non riceve niente.` : ''}`}</p>
@@ -640,6 +678,7 @@ function FoglioRigaNuova({ riga, onChiudi }: { riga: RigaComanda | null; onChiud
               onClick={() => void esegui(() => db.cambiaQuantita(riga.id, riga.quantita + 1))}
               className="premibile grid h-14 w-14 place-items-center rounded-md bg-surface-2 text-2xl font-bold"><Plus size={22} weight="bold" aria-hidden /></button>
           </div>
+          <SezionePrezzo riga={riga} />
           <Pulsante variante="pericolo" taglia="xl" className="w-full" icona={<Trash size={20} weight="bold" aria-hidden />}
             onClick={() => void esegui(async () => { await db.cambiaQuantita(riga.id, 0); onChiudi(); }, `${riga.descrizione} tolto`)}>
             Togli dalla comanda
