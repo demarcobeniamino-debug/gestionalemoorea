@@ -130,6 +130,8 @@ export function ComandaSchermata() {
       toast({ testo: dove ? `Comanda inviata · ${dove}` : 'Comanda inviata', tipo: 'ok' });
       setRiepilogoMobile(false);
       void vibra();
+      // Comanda inviata: si torna alla sala (nella sala dove si era).
+      nav('/sala');
     });
   };
 
@@ -344,7 +346,7 @@ export function ComandaSchermata() {
           </div>
 
 
-          <div className="grid flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto p-3 sm:grid-cols-3 lg:grid-cols-4 md:p-4">
+          <div className="grid flex-1 auto-rows-min grid-cols-2 gap-1.5 overflow-y-auto p-2 sm:grid-cols-3 lg:grid-cols-4 md:gap-2 md:p-4">
             {articoli.length === 0 && <p className="col-span-full py-12 text-center text-base text-text-muted">{q ? `Nessun piatto per “${cerca}”.` : categoriaId === RAPIDI ? 'I piatti che usi di più compariranno qui.' : 'Nessun piatto in questa categoria.'}</p>}
             {articoli.map((a) => {
               const n = nelConto(a);
@@ -354,10 +356,10 @@ export function ComandaSchermata() {
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!a.esaurito) aggiungi(a); } if (e.key === 'v') setVarianti(a); }}
                   onContextMenu={(e) => { e.preventDefault(); setVarianti(a); }}
                   aria-label={`${a.nome}, ${euro(a.prezzoCents)}${a.allergeni.length ? ', contiene ' + a.allergeni.map((x) => ALLERGENI_ETICHETTA[x]).join(', ') : ''}${a.esaurito ? ', esaurito' : ''}${n ? `, ${n} nel conto` : ''}`}
-                  className={`premibile relative flex min-h-[92px] flex-col justify-between gap-2 rounded-md border bg-surface p-3 text-left ${n ? 'border-accent' : 'border-border'} ${a.esaurito ? 'opacity-45' : ''}`}>
-                  <span className="pr-8 text-[15px] font-semibold leading-5">{a.nome}</span>
-                  {n > 0 && <span className="absolute right-2 top-2 grid h-6 min-w-6 place-items-center rounded-pill bg-accent px-1.5 text-xs font-bold text-on-accent">{n}</span>}
-                  <span className="flex items-center justify-between gap-2 text-sm tabular-nums">
+                  className={`premibile relative flex min-h-[68px] flex-col justify-between gap-1 rounded-md border bg-surface px-2.5 py-2 text-left md:min-h-[92px] md:gap-2 md:p-3 ${n ? 'border-accent' : 'border-border'} ${a.esaurito ? 'opacity-45' : ''}`}>
+                  <span className="pr-7 text-[14px] font-semibold leading-[18px] md:pr-8 md:text-[15px] md:leading-5">{a.nome}</span>
+                  {n > 0 && <span className="absolute right-1.5 top-1.5 grid h-6 min-w-6 place-items-center rounded-pill bg-accent px-1.5 text-xs font-bold text-on-accent">{n}</span>}
+                  <span className="flex items-center justify-between gap-2 text-[13px] tabular-nums md:text-sm">
                     <span className={`font-medium text-text-muted ${a.esaurito ? 'line-through' : ''}`}>{euro(a.prezzoCents)}</span>
                     {a.esaurito ? <span className="font-bold text-danger">Esaurito</span>
                       : richiedeScelta(setup, a) ? <span className="text-xs font-semibold text-accent">scegli</span>
@@ -367,7 +369,7 @@ export function ComandaSchermata() {
               );
             })}
             <button type="button" onClick={() => setLiberaAperta(true)} aria-label="Voce libera: un piatto fuori menu, con prezzo a scelta"
-              className="premibile flex min-h-[92px] flex-col justify-between gap-2 rounded-md border-2 border-dashed border-border p-3 text-left text-text-muted hover:border-accent hover:text-text">
+              className="premibile flex min-h-[68px] flex-col justify-between gap-1 rounded-md border-2 border-dashed border-border px-2.5 py-2 text-left md:min-h-[92px] md:gap-2 md:p-3 text-text-muted hover:border-accent hover:text-text">
               <span className="flex items-center gap-1.5 text-[15px] font-bold"><PencilSimpleLine size={18} weight="bold" aria-hidden />Voce libera</span>
               <span className="text-sm">{q ? `“${cerca}” fuori menu` : 'Fuori menu, prezzo a scelta'}</span>
             </button>

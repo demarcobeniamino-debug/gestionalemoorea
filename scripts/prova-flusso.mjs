@@ -49,11 +49,9 @@ await p.getByRole('button', { name: /^Pasqua – Desire/ }).click();
 await p.getByRole('button', { name: 'Pasta', exact: true }).first().click();
 await p.screenshot({ path: `${OUT}/S06-comanda-prima-invio.png` });
 
-await p.getByRole('button', { name: /^Invia \(4\)/ }).click();
-await p.waitForTimeout(900);
-await p.screenshot({ path: `${OUT}/S06-comanda-inviata.png` });
 const urlComanda = p.url();
-await p.getByRole('link', { name: 'Indietro' }).click();
+await p.getByRole('button', { name: /^Invia \(4\)/ }).click();
+await p.waitForURL(/#\/sala/); // inviata la comanda si torna in sala
 await p.waitForTimeout(600);
 await p.screenshot({ path: `${OUT}/S03-sala-occupata.png` });
 await p.goto(urlComanda);

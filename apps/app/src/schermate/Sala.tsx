@@ -59,7 +59,10 @@ export function Sala() {
     const min = (new Date(p.inizio).getTime() - ora.getTime()) / 60000;
     return min <= PRIMA_MIN && min >= -DOPO_MIN;
   });
-  const [salaId, setSalaId] = useState(sale[0]?.id);
+  // La sala scelta resta quella anche tornando da un tavolo (si ricorda su questo dispositivo).
+  const [salaScelta, setSalaScelta] = useState<string | undefined>(() => { try { return localStorage.getItem('moorea.sala') ?? undefined; } catch { return undefined; } });
+  const salaId = sale.some((s) => s.id === salaScelta) ? salaScelta : sale[0]?.id;
+  const setSalaId = (id: string) => { setSalaScelta(id); try { localStorage.setItem('moorea.sala', id); } catch { /* niente */ } };
   const [daAprire, setDaAprire] = useState<Tavolo | null>(null);
   const [coperti, setCoperti] = useState(2);
   /** Bar: si contano le persone ma il coperto non si paga. */

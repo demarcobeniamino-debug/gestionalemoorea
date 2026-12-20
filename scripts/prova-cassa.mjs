@@ -18,9 +18,10 @@ const ordina = async (tavolo, piatto, cat = 'Antipasti') => {
   await p.getByRole('button', { name: 'Apri e prendi la comanda' }).click();
   await p.getByRole('button', { name: cat, exact: true }).first().click();
   await p.getByRole('button', { name: new RegExp(`^${piatto}`) }).click();
+  const u = p.url();
   await p.getByRole('button', { name: /^Invia \(1\)/ }).click();
-  await p.waitForTimeout(400);
-  await p.getByRole('button', { name: 'Conto', exact: true }).click();
+  await p.waitForURL(/#\/sala/);
+  await p.goto(u.replace('/comanda/', '/conto/'));
   await p.waitForURL(/#\/conto\//);
 };
 
@@ -119,8 +120,10 @@ await p.getByRole('button', { name: /^Tavolo 6, libero/ }).click();
 await p.getByRole('button', { name: 'Apri e prendi la comanda' }).click();
 await p.getByRole('button', { name: 'Antipasti', exact: true }).first().click();
 await p.getByRole('button', { name: /^Cozze/ }).click();
+const u6 = p.url();
 await p.getByRole('button', { name: /^Invia \(1\)/ }).click();
-await p.waitForTimeout(500);
+await p.waitForURL(/#\/sala/);
+await p.goto(u6); await p.waitForTimeout(500);
 await p.getByRole('button', { name: 'Sposta, unisci o dividi il tavolo' }).click();
 await foglio().getByRole('button', { name: /Ristampa comanda/ }).click();
 await foglio().getByRole('button', { name: /Ristampa per Cucina/ }).click();
