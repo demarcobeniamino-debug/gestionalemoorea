@@ -141,8 +141,24 @@ export function ComandaSchermata() {
     });
   };
 
-  const premi = (a: Articolo) => { lungo.current = false; timer.current = setTimeout(() => { lungo.current = true; setVarianti(a); }, 420); };
-  const rilascia = (a: Articolo) => { clearTimeout(timer.current); if (!lungo.current && !a.esaurito) aggiungi(a); };
+  // Il piatto si aggiunge solo con un tocco "fermo": se il dito si sposta (sta scorrendo la lista) non succede niente,
+  // né l'aggiunta né le varianti del tocco lungo.
+  const inizio = useRef<{ x: number; y: number; id: number } | null>(null);
+  const lasciaStare = () => { clearTimeout(timer.current); inizio.current = null; };
+  const premi = (a: Articolo, e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    lungo.current = false; inizio.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    timer.current = setTimeout(() => { if (inizio.current) { lungo.current = true; inizio.current = null; setVarianti(a); } }, 450);
+  };
+  const muovi = (e: React.PointerEvent) => {
+    const i = inizio.current;
+    if (i && i.id === e.pointerId && Math.hypot(e.clientX - i.x, e.clientY - i.y) > 8) lasciaStare();
+  };
+  const rilascia = (a: Articolo, e: React.PointerEvent) => {
+    const fermo = inizio.current?.id === e.pointerId;
+    clearTimeout(timer.current); inizio.current = null;
+    if (fermo && !lungo.current && !a.esaurito) aggiungi(a);
+  };
 
   const riepilogo = (
     <aside aria-label="Comanda" className="flex h-full flex-col bg-surface">
@@ -334,7 +350,7 @@ export function ComandaSchermata() {
               const n = nelConto(a);
               return (
                 <button key={a.id} type="button" aria-disabled={a.esaurito}
-                  onPointerDown={() => premi(a)} onPointerUp={() => rilascia(a)} onPointerLeave={() => clearTimeout(timer.current)}
+                  onPointerDown={(e) => premi(a, e)} onPointerMove={muovi} onPointerUp={(e) => rilascia(a, e)} onPointerCancel={lasciaStare} onPointerLeave={lasciaStare}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!a.esaurito) aggiungi(a); } if (e.key === 'v') setVarianti(a); }}
                   onContextMenu={(e) => { e.preventDefault(); setVarianti(a); }}
                   aria-label={`${a.nome}, ${euro(a.prezzoCents)}${a.allergeni.length ? ', contiene ' + a.allergeni.map((x) => ALLERGENI_ETICHETTA[x]).join(', ') : ''}${a.esaurito ? ', esaurito' : ''}${n ? `, ${n} nel conto` : ''}`}
