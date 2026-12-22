@@ -87,18 +87,19 @@ export function EliminaConto({ comandaId, inviate, onFatto }: { comandaId: strin
   );
 }
 
-export function Proforma({ comandaId, totaleCents, onFatto }: { comandaId: string; totaleCents: number; onFatto: () => void }) {
+/** veloce: cassa veloce (stampa già accesa, resta sulla schermata invece di tornare in sala). */
+export function Proforma({ comandaId, totaleCents, onFatto, veloce }: { comandaId: string; totaleCents: number; onFatto: () => void; veloce?: boolean }) {
   const { db } = useApp();
   const { esegui, inCorso } = useAzione();
   const nav = useNavigate();
   const a = useAutorizzazione(MOTIVI_PROFORMA);
   const [nome, setNome] = useState('');
-  const [stampa, setStampa] = useState(false);
+  const [stampa, setStampa] = useState(!!veloce);
   const vai = async () => {
     const chi = await a.autorizza();
     if (chi === null) return;
     const ok = await esegui(() => db.chiudiProforma(comandaId, { motivo: a.testo, nome, stampa }, nuovaChiave(), chi), 'Proforma chiuso, il tavolo è libero');
-    if (ok) { onFatto(); nav('/sala', { replace: true }); }
+    if (ok) { onFatto(); if (!veloce) nav('/sala', { replace: true }); }
   };
   return (
     <div className="flex flex-col gap-4">

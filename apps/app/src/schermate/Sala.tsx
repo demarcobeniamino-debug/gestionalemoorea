@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowsMerge, BeerBottle, DotsThreeOutline, UserSwitch, CalendarCheck, ChatCircleText, Clock, Prohibit, ChartBar, GearSix, Handbag, Receipt, Warning } from '@phosphor-icons/react';
+import { ArrowsMerge, BeerBottle, Lightning, DotsThreeOutline, UserSwitch, CalendarCheck, ChatCircleText, Clock, Prohibit, ChartBar, GearSix, Handbag, Receipt, Warning } from '@phosphor-icons/react';
 import { FoglioMessaggio } from './Messaggi';
 import { FoglioEsauriti, useEsauriti } from '../ui/Esauriti';
 import { ALLERGENI_ETICHETTA, calcolaConto, comandaSulTavolo, daAccogliere, euro, nomeConto, numeriTavolo, type Comanda, type Prenotazione, type Tavolo } from '@gr/core';
@@ -204,6 +204,7 @@ export function Sala() {
               <Prohibit size={18} weight="bold" aria-hidden="true" />Esauriti{esauriti.length ? ` · ${esauriti.length}` : ''}
             </button>
             <Link to="/cucina" className="premibile flex h-9 items-center gap-2 rounded-md border border-border px-3 text-text">{Icona.cucina}Monitor cucina</Link>
+            <Link to="/veloce" className="premibile flex h-9 items-center gap-2 rounded-md border border-border px-3 text-text"><Lightning size={18} weight="bold" aria-hidden="true" />Cassa veloce</Link>
             {(puoGestire(operatore?.ruolo) || operatore?.ruolo === 'cassiere') && (
               <Link to="/cassa" className="premibile flex h-9 items-center gap-2 rounded-md border border-border px-3 text-text"><ChartBar size={18} weight="bold" aria-hidden="true" />Cassa</Link>
             )}
@@ -359,6 +360,7 @@ export function Sala() {
           <VoceAltro icona={<ChatCircleText size={24} weight="bold" aria-hidden />} testo="Messaggio ai reparti" onClick={() => { setAltroAperto(false); setMessaggio(true); }} />
           <VoceAltro icona={<CalendarCheck size={24} weight="bold" aria-hidden />} testo="Prenotazioni e planning" onClick={() => nav('/prenotazioni')} />
           <VoceAltro icona={Icona.cucina} testo="Monitor cucina" onClick={() => nav('/cucina')} />
+          <VoceAltro icona={<Lightning size={24} weight="bold" aria-hidden />} testo="Cassa veloce (bancone)" onClick={() => nav('/veloce')} />
           <VoceAltro icona={<Prohibit size={24} weight="bold" aria-hidden />} testo={`Esauriti${esauriti.length ? ` (${esauriti.length})` : ''}`} onClick={() => { setAltroAperto(false); setEsauritiAperti(true); }} />
           {(puoGestire(operatore?.ruolo) || operatore?.ruolo === 'cassiere') && <VoceAltro icona={<ChartBar size={24} weight="bold" aria-hidden />} testo="Cassa" onClick={() => nav('/cassa')} />}
           {puoGestire(operatore?.ruolo) && <VoceAltro icona={<GearSix size={24} weight="bold" aria-hidden />} testo="Gestione" onClick={() => nav('/gestione')} />}

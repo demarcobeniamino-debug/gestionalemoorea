@@ -8,6 +8,7 @@ import { DatiProvider, useApp } from './dati/contesto';
 import { Spinner, Toasts } from './ui/primitivi';
 import { Aggiornamento } from './ui/Aggiornamento';
 import { Accesso } from './schermate/Accesso';
+import { Veloce, inVeloce } from './schermate/Veloce';
 import { Sala } from './schermate/Sala';
 import { ComandaSchermata } from './schermate/Comanda';
 import { Conto } from './schermate/Conto';
@@ -43,6 +44,11 @@ const DaFare = pigro(() => import('./schermate/DaFare'), 'DaFare');
 const Attesa = () => <div className="grid h-full place-items-center bg-bg"><Spinner /></div>;
 
 
+/** Un dispositivo in modalità cassa veloce resta sulla cassa veloce (finché non si esce da lì). */
+function SalaOVeloce() {
+  return inVeloce() ? <Navigate to="/veloce" replace /> : <Sala />;
+}
+
 function Protetta({ children }: { children: React.ReactElement }) {
   const { operatore } = useApp();
   if (!operatore) return <Navigate to="/accesso" replace />;
@@ -58,7 +64,8 @@ function App() {
       <Routes>
         <Route path="/" element={<Navigate to="/sala" replace />} />
         <Route path="/accesso" element={<Accesso />} />
-        <Route path="/sala" element={<Protetta><Sala /></Protetta>} />
+        <Route path="/sala" element={<Protetta><SalaOVeloce /></Protetta>} />
+        <Route path="/veloce" element={<Protetta><Veloce /></Protetta>} />
         <Route path="/comanda/:id" element={<Protetta><ComandaSchermata /></Protetta>} />
         <Route path="/conto/:id" element={<Protetta><Conto /></Protetta>} />
         <Route path="/cucina" element={<Cucina />} />
