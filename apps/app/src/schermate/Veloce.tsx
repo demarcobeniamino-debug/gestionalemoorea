@@ -1,7 +1,7 @@
 // Cassa veloce (bancone, serate con tanta gente): pochi tasti grandi, il conto si fa e si incassa senza mai
 // lasciare la schermata. Ogni conto è un conto "al banco" vero (scontrino, magazzino, report come sempre).
 // I prodotti sono quelli della categoria "Cassa veloce" (prezzi in Gestione → Articoli).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HandHeart, Minus, Plus, SignOut, Trash } from '@phosphor-icons/react';
 import { calcolaConto, euro, type Articolo, type Pagamento } from '@gr/core';
@@ -38,21 +38,32 @@ export function Veloce() {
   const conto = calcolaConto(righe, 0, 0);
   const quanti = (a: Articolo) => attive.filter((r) => r.articoloId === a.id).reduce((t, r) => t + r.quantita, 0);
   // Un conto chiuso (pagato o proforma) libera la schermata per il prossimo cliente.
-  useEffect(() => { if (comanda && (comanda.stato === 'chiusa' || comanda.stato === 'annullata')) { setId(null); setPaga(false); } }, [comanda]);
+  useEffect(() => { if (comanda && (comanda.stato === 'chiusa' || comanda.stato === 'annullata')) { idCorrente.current = null; setId(null); setPaga(false); } }, [comanda]);
 
+  // I tocchi vanno in fila: con tocchi veloci il conto si apre una volta sola e le quantità si sommano
+  // (prima ogni tocco veloce apriva un conto al banco nuovo).
+  const fila = useRef<Promise<unknown>>(Promise.resolve());
+  const idCorrente = useRef<string | null>(null);
+  useEffect(() => { idCorrente.current = id; }, [id]);
   const aggiungi = (a: Articolo) => {
     if (a.esaurito || a.prezzoCents <= 0 || !operatore) return;
     void vibra();
-    void esegui(async () => {
-      let cid = id;
-      if (!cid) { cid = (await db.apriBanco('banco', '', operatore)).id; setId(cid); }
-      const gia = righe.find((r) => r.articoloId === a.id && r.stato === 'da_inviare' && !r.varianti.length && !r.note);
+    fila.current = fila.current.then(() => esegui(async () => {
+      let cid = idCorrente.current;
+      if (!cid) { cid = (await db.apriBanco('banco', '', operatore)).id; idCorrente.current = cid; setId(cid); }
+      const gia = db.righe(cid).find((r) => r.articoloId === a.id && r.stato === 'da_inviare' && !r.varianti.length && !r.note);
       if (gia) await db.cambiaQuantita(gia.id, gia.quantita + 1);
       else await db.aggiungiRiga(cid, { articoloId: a.id, quantita: 1 });
-    });
+    }));
   };
   const cambia = (rigaId: string, q: number) => void esegui(() => db.cambiaQuantita(rigaId, q));
-  const svuota = () => void esegui(async () => { for (const r of attive) if (r.stato === 'da_inviare') await db.cambiaQuantita(r.id, 0); });
+  /** Svuota: il conto (mai incassato) si chiude come "eliminato", così non resta un "Banco € 0,00" aperto in sala. */
+  const chiudiVuoto = async (cid: string) => { await db.annullaComanda(cid, 'Svuotato in cassa veloce', nuovaChiave(), operatore ?? undefined, false); };
+  const svuota = () => void esegui(async () => {
+    const cid = idCorrente.current; if (!cid) return;
+    await fila.current;
+    await chiudiVuoto(cid); idCorrente.current = null; setId(null);
+  });
   /** Prima di incassare o chiudere: le righe passano a "inviate" (senza stampe, i prodotti veloci non hanno reparto). */
   const prepara = async () => { if (id && righe.some((r) => r.stato === 'da_inviare')) await db.invia(id, nuovaChiave(), operatore ?? undefined); };
   const incassa = async (pagamenti: Pagamento[], lotteria?: string) => {
@@ -61,11 +72,15 @@ export function Veloce() {
       await prepara();
       await db.incassa(id, { pagamenti, lotteria }, nuovaChiave(), operatore ?? undefined);
     });
-    if (ok) { toast({ testo: `Incassato ${euro(conto.totaleCents)}`, tipo: 'ok' }); setId(null); setPaga(false); }
+    if (ok) { toast({ testo: `Incassato ${euro(conto.totaleCents)}`, tipo: 'ok' }); idCorrente.current = null; setId(null); setPaga(false); }
     return !!ok;
   };
   const apriProforma = () => void esegui(async () => { await prepara(); setProforma(true); });
-  const esci = () => { impostaVeloce(false); nav('/sala'); };
+  const esci = async () => {
+    const cid = idCorrente.current;
+    if (cid && !db.righe(cid).some((r) => r.stato !== 'stornata')) await chiudiVuoto(cid).catch(() => {});
+    impostaVeloce(false); nav('/sala');
+  };
 
   const carrello = (
     <div className="flex flex-none flex-col">
@@ -98,7 +113,7 @@ export function Veloce() {
       <header className="flex flex-none items-center gap-3 border-b border-border bg-surface px-4 py-2.5">
         <h1 className="text-xl font-bold">Cassa veloce</h1>
         <span className="text-sm text-text-muted">{operatore?.nome}</span>
-        <button type="button" onClick={esci} className="premibile ml-auto flex h-10 items-center gap-2 rounded-md border border-border px-3 text-sm font-semibold">
+        <button type="button" onClick={() => void esci()} className="premibile ml-auto flex h-10 items-center gap-2 rounded-md border border-border px-3 text-sm font-semibold">
           <SignOut size={18} weight="bold" aria-hidden /><span className="hidden sm:inline">Esci dalla cassa veloce</span><span className="sm:hidden" aria-label="Esci dalla cassa veloce">Esci</span>
         </button>
       </header>
@@ -140,7 +155,7 @@ export function Veloce() {
         <div className="flex flex-col gap-3">{carrello}{pagamento}</div>
       </Foglio>
       <Foglio aperto={proforma && !!id} onChiudi={() => setProforma(false)} titolo="Proforma (si stampa subito)">
-        {id && <Proforma comandaId={id} totaleCents={conto.totaleCents} veloce onFatto={() => { setProforma(false); setId(null); }} />}
+        {id && <Proforma comandaId={id} totaleCents={conto.totaleCents} veloce onFatto={() => { setProforma(false); idCorrente.current = null; setId(null); }} />}
       </Foglio>
     </div>
   );
