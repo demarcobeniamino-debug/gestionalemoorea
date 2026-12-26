@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Bank, CheckCircle, CreditCard, HandHeart, Money, Percent, Ticket, Trash, Warning } from '@phosphor-icons/react';
+import { Bank, CheckCircle, CreditCard, HandHeart, Money, Percent, Printer, Ticket, Trash, Warning } from '@phosphor-icons/react';
 import { EliminaConto, Proforma } from './ChiudiSenzaIncasso';
 import { PannelloPagamento } from './Pagamento';
 import { type RigaComanda, nomeConto, percentualiTheFork, scontoTheFork, totaleCibo, restiSeparato, calcolaConto, dividiAllaRomana, euro, importoRiga, nomeCliente, type Cliente, type Documento, type ScontoConto, type Pagamento, type TipoPagamento } from '@gr/core';
@@ -205,6 +205,14 @@ export function Conto() {
               <button type="button" onClick={() => (sconto ? setSconto(null) : setScontoAperto(true))}
                 className="premibile mt-3 flex h-touch items-center justify-center gap-2 rounded-md border border-border text-sm font-semibold">
                 <Percent size={18} weight="bold" aria-hidden />{sconto ? 'Togli lo sconto' : 'Sconto'}
+              </button>
+            )}
+            {/* Preconto anche da qui: esce con lo sconto impostato (e alla romana con le quote). */}
+            {!emessi.length && (
+              <button type="button" disabled={!righe.some((r) => r.stato !== 'stornata')}
+                onClick={() => void esegui(() => db.preconto(comanda.id, nuovaChiave(), modoEff === 'romana' ? nQuote : undefined), sconto ? 'Preconto con lo sconto in stampa' : 'Preconto in stampa')}
+                className="premibile mt-2 flex h-touch items-center justify-center gap-2 rounded-md border border-border text-sm font-semibold disabled:opacity-40">
+                <Printer size={18} weight="bold" aria-hidden />Preconto{modoEff === 'romana' ? ` (${nQuote} quote)` : ''}
               </button>
             )}
             {!emessi.length && !sconto && totaleCibo(setup, righe) > 0 && (

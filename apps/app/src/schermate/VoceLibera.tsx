@@ -43,7 +43,8 @@ export function FoglioVoceLibera({ aperto, portataIniziale, descrizioneIniziale 
   }, [aperto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const conferma = (v?: Recente) => {
-    const voce: Recente = v ?? { descrizione: descrizione.trim(), prezzoCents: prezzo ?? -1, centroId: centro || null, aliquotaIvaId: iva, portata };
+    // Ogni voce libera va a un reparto (le vecchie "recenti" senza reparto vanno in cucina).
+    const voce: Recente = v ? { ...v, centroId: v.centroId || cucina?.id || null } : { descrizione: descrizione.trim(), prezzoCents: prezzo ?? -1, centroId: centro || cucina?.id || null, aliquotaIvaId: iva, portata };
     if (!voce.descrizione) return setErrore('Scrivi cosa aggiungere');
     if (voce.prezzoCents < 0) return setErrore('Metti il prezzo (anche 0,00 se è offerto)');
     ricorda(voce);
@@ -89,7 +90,7 @@ export function FoglioVoceLibera({ aperto, portataIniziale, descrizioneIniziale 
         <div>
           <p className="mb-1.5 text-sm font-semibold text-text-muted">Dove si prepara</p>
           <Segmenti etichetta="Reparto" valore={centro} onCambia={setCentro}
-            opzioni={[...setup.centri.map((c) => ({ valore: c.id, testo: c.nome })), { valore: '', testo: 'Nessuno (solo conto)' }]} />
+            opzioni={setup.centri.map((c) => ({ valore: c.id, testo: c.nome }))} />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>

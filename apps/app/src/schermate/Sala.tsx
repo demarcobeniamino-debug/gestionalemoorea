@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowsMerge, BeerBottle, Lightning, DotsThreeOutline, UserSwitch, CalendarCheck, ChatCircleText, Clock, Prohibit, ChartBar, GearSix, Handbag, Receipt, Warning } from '@phosphor-icons/react';
 import { FoglioMessaggio } from './Messaggi';
 import { FoglioEsauriti, useEsauriti } from '../ui/Esauriti';
-import { ALLERGENI_ETICHETTA, calcolaConto, comandaSulTavolo, daAccogliere, euro, nomeConto, numeriTavolo, type Comanda, type Prenotazione, type Tavolo } from '@gr/core';
+import { ALLERGENI_ETICHETTA, calcolaConto, comandaSulTavolo, scontoComanda, daAccogliere, euro, nomeConto, numeriTavolo, type Comanda, type Prenotazione, type Tavolo } from '@gr/core';
 import { useApp, useAzione, useDati, useOra } from '../dati/contesto';
 import { Testata } from '../ui/Testata';
 import { puoGestire } from '../dati/ruoli';
@@ -55,7 +55,8 @@ export function Sala() {
   const { chiedi, ui: conferma } = useConferma();
   const daSedere = prenotazioni.filter(daAccogliere);
   const prenotazioneDel = (t: Tavolo) => daSedere.find((p) => {
-    if (p.tavoloId !== t.id) return false;
+    // Prenotazioni su più tavoli uniti (da Table Flow, es. "14+15"): risultano prenotati tutti, non solo il primo.
+    if (p.tavoloId !== t.id && !p.tavoliExt.includes(t.numero)) return false;
     const min = (new Date(p.inizio).getTime() - ora.getTime()) / 60000;
     return min <= PRIMA_MIN && min >= -DOPO_MIN;
   });
@@ -84,8 +85,13 @@ export function Sala() {
     if (!c) return { stato: prenotazioneDel(t) ? 'prenotato' : 'libero' };
     const righe = db.righe(c.id);
     const minuti = Math.max(0, Math.floor((ora.getTime() - new Date(c.apertaAt).getTime()) / 60000));
-    const inRitardo = righe.some((r) => r.stato === 'inviata' && r.inviataAt && ora.getTime() - new Date(r.inviataAt).getTime() > RITARDO_MIN * 60000);
-    const totale = calcolaConto(righe, c.coperti, copertoCents).totaleCents;
+    // In ritardo = la prima uscita non è ancora arrivata dopo 20 minuti. Quando lo chef ha fatto uscire qualcosa,
+    // i piatti delle uscite dopo stanno solo aspettando il loro turno: non sono in ritardo.
+    const giaUscito = righe.some((r) => r.stato === 'pronta' || r.stato === 'servita');
+    const inRitardo = !giaUscito && righe.some((r) => (r.stato === 'inviata' || r.stato === 'in_preparazione') && r.inviataAt && ora.getTime() - new Date(r.inviataAt).getTime() > RITARDO_MIN * 60000);
+    // Totale sul tavolo già scontato (TheFork, sconto manuale…), lo stesso che si vede al conto.
+    const lordo = calcolaConto(righe, c.coperti, copertoCents).totaleCents;
+    const totale = lordo - scontoComanda(db.setup(), c, righe, lordo);
     return { stato: c.stato === 'preconto' ? 'conto' : inRitardo ? 'ritardo' : 'occupato', comanda: c, minuti, totale };
   };
 
@@ -228,7 +234,7 @@ export function Sala() {
                   className="premibile flex h-11 flex-none items-center gap-2 rounded-pill bg-surface-2 px-4 text-sm font-semibold ring-1 ring-border">
                   {c.canale === 'asporto' ? <Handbag size={16} weight="bold" aria-hidden /> : <BeerBottle size={16} weight="bold" aria-hidden />}
                   {nomeConto(db.setup(), c)}
-                  <span className="tabular-nums text-text-muted">{euro(calcolaConto(db.righe(c.id), 0, 0).totaleCents)}</span>
+                  <span className="tabular-nums text-text-muted">{(() => { const r = db.righe(c.id); const l = calcolaConto(r, 0, 0).totaleCents; return euro(l - scontoComanda(db.setup(), c, r, l)); })()}</span>
                 </button>
               ))}
             </div>

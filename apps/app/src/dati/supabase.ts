@@ -4,7 +4,7 @@
 import { istantiPeriodo, piuGiorni as piuGiorniIso, type Periodo } from '@gr/core';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
-  ErroreDominio, nuovaRiga, preparaAnnullo, preparaChiusura, preparaIncasso, preparaInvio, preparaPreconto, preparaStorno,
+  ErroreDominio, nuovaRiga, conReparto, preparaAnnullo, preparaChiusura, preparaIncasso, preparaInvio, preparaPreconto, preparaStorno,
   type Allergene, type Comanda, type DataLayer, type Documento, type EsitoLavoro, type Incasso, type NuovaRiga,
   type Operatore, type PrintJob, type RigaComanda, type Setup, setupDaTabelle, type Prenotazione,
   type Cliente, type ClienteNuovo, type DatiFiscali, type Fattura, type MessaggioReparto, type NuovaFattura, type NuovoMessaggio,
@@ -464,7 +464,8 @@ export class SupabaseDataLayer implements DataLayer {
     const c = this.comandaAperta(comandaId);
     const uguale = rigaUguale(this.righe(comandaId), r);
     if (uguale) { await this.cambiaQuantita(uguale.id, uguale.quantita + (r.quantita ?? 1)); return { ...uguale, quantita: uguale.quantita + (r.quantita ?? 1) }; }
-    const riga = nuovaRiga(this._setup, comandaId, r, crypto.randomUUID(), new Date().toISOString());
+    const nuova = nuovaRiga(this._setup, comandaId, r, crypto.randomUUID(), new Date().toISOString());
+    const riga = c.tavoloId ? conReparto(this._setup, nuova) : nuova;
     // Aggiornamento ottimista: la riga compare subito, il database conferma subito dopo.
     this._righe = [...this._righe, riga]; this.emit();
     const { error } = await this.sb.from('righe_comanda').insert(this.rigaDb(riga));

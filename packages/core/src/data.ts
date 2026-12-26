@@ -265,7 +265,8 @@ export class FakeDataLayer implements DataLayer {
     const c = this.comandaAperta(comandaId);
     const uguale = rigaUguale(this.righe(comandaId), r);
     if (uguale) { uguale.quantita += r.quantita ?? 1; c.version++; this.emit(); return uguale; }
-    const riga = nuovaRiga(this.s, comandaId, r, uid(), this.stamp());
+    const nuova = nuovaRiga(this.s, comandaId, r, uid(), this.stamp());
+    const riga = c.tavoloId ? conReparto(this.s, nuova) : nuova;
     this._righe.set(riga.id, riga);
     if (c.stato === 'preconto') c.stato = 'aperta';
     c.version++; this.emit(); return riga;
@@ -822,6 +823,17 @@ export function nuovaRiga(s: Setup, comandaId: string, r: NuovaRiga, id: string,
     aliquotaIvaId: art.aliquotaIvaId, allergeni: [...art.allergeni], posto: r.posto, omaggio: false,
     stato: 'da_inviare', createdAt,
   };
+}
+
+/** Al tavolo ogni riga deve arrivare a un reparto: se il piatto o la voce libera non ne hanno uno
+ * (es. prodotti della cassa veloce, o una voce libera senza reparto), va al bar per i prodotti da bar, altrimenti in cucina. */
+export function conReparto(s: Setup, riga: RigaComanda): RigaComanda {
+  if (riga.centroProduzioneId) return riga;
+  const art = riga.articoloId ? s.articoli.find((a) => a.id === riga.articoloId) : undefined;
+  const cat = art ? s.categorie.find((c) => c.id === art.categoriaId) : undefined;
+  const daBar = cat ? /veloce|bar|drink|cocktail|bevand|vin|birr/i.test(cat.nome) : false;
+  const centro = s.centri.find((c) => (daBar ? /bar/i : /cucina/i).test(c.nome)) ?? s.centri[0];
+  return centro ? { ...riga, centroProduzioneId: centro.id } : riga;
 }
 
 /** Righe di un menu fisso: la riga del menu (prezzo, IVA) e i piatti scelti a prezzo zero, legati alla prima. */
