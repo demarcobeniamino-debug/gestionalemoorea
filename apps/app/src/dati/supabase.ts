@@ -549,6 +549,20 @@ export class SupabaseDataLayer implements DataLayer {
     const { error } = await this.sb.from('caparre').update({ stato: 'restituita', updated_at: new Date().toISOString() }).eq('id', id).eq('stato', 'aperta');
     if (error) errore(error);
   }
+  async modificaCaparra(id: string, c: Pick<Caparra, 'nome' | 'importoCents' | 'metodo' | 'nota'>) {
+    if (!c.nome.trim() || !(c.importoCents > 0)) throw new ErroreDominio('Servono nome e importo');
+    const { data, error } = await this.sb.from('caparre').update({ nome: c.nome.trim(), importo_cents: c.importoCents, metodo: c.metodo, nota: c.nota?.trim() || null, updated_at: new Date().toISOString() })
+      .eq('id', id).neq('stato', 'usata').is('documento_id', null).select('id');
+    if (error) errore(error);
+    if (!data?.length) throw new ErroreDominio('Questa caparra è già stata usata in un conto: non si può cambiare');
+    this.emit();
+  }
+  async eliminaCaparra(id: string) {
+    const { data, error } = await this.sb.from('caparre').delete().eq('id', id).neq('stato', 'usata').is('documento_id', null).select('id');
+    if (error) errore(error);
+    if (!data?.length) throw new ErroreDominio('Questa caparra è già stata usata in un conto: non si può eliminare');
+    this.emit();
+  }
   async movimentiCassa(): Promise<MovimentoCassa[]> {
     const { data: oggi } = await this.sb.rpc('giorno_servizio', { p_locale: this.localeId });
     const { data, error } = await this.sb.from('movimenti_cassa').select('*').eq('giorno_servizio', oggi as string).order('created_at');

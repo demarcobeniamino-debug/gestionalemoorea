@@ -1,7 +1,7 @@
 // Schede della cassa: cassetto (fondo, versamenti, prelievi, conteggio, contante atteso), sospesi e addebiti in camera
 // da incassare, caparre dei gruppi.
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Bed, Calculator, CheckCircle, Coins, LockOpen, UserCircle, Vault } from '@phosphor-icons/react';
+import { ArrowDown, ArrowUp, Bed, Calculator, CheckCircle, Coins, LockOpen, Trash, UserCircle, Vault } from '@phosphor-icons/react';
 import { euro, TIPI_INCASSO_SOSPESO, type Caparra, type MovimentoCassa, type Sospeso, type TipoMovimentoCassa, type TipoPagamento } from '@gr/core';
 import { nuovaChiave, useApp, useAzione, useDati } from '../dati/contesto';
 import { CampoEuro, Testo, Segmenti } from '../ui/campi';
@@ -196,6 +196,13 @@ export function Caparre() {
   const { esegui, inCorso } = useAzione();
   const { dati } = useCarica(useCallback(() => db.caparre(), [db]));
   const [nuova, setNuova] = useState(false);
+  /** Caparra che si sta correggendo (null = nuova). */
+  const [inModifica, setInModifica] = useState<Caparra | null>(null);
+  const [eliminare, setEliminare] = useState(false);
+  const apri = (c: Caparra | null) => {
+    setInModifica(c); setEliminare(false); setNuova(true);
+    setNome(c?.nome ?? ''); setImporto(c?.importoCents ?? 0); setMetodo(c?.metodo ?? 'carta'); setNota(c?.nota ?? '');
+  };
   const [nome, setNome] = useState('');
   const [importo, setImporto] = useState(0);
   const [metodo, setMetodo] = useState<Caparra['metodo']>('carta');
@@ -206,7 +213,7 @@ export function Caparre() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex-1 text-sm text-text-muted">Acconti dei gruppi e degli eventi. Al conto si usano da “Altro → Usa una caparra”: lo scontrino li riporta come CAPARRA.</p>
-        <Pulsante variante="primario" taglia="md" icona={<Vault size={18} weight="bold" aria-hidden />} onClick={() => { setNuova(true); setNome(''); setImporto(0); setNota(''); }}>Nuova caparra</Pulsante>
+        <Pulsante variante="primario" taglia="md" icona={<Vault size={18} weight="bold" aria-hidden />} onClick={() => apri(null)}>Nuova caparra</Pulsante>
       </div>
       <section aria-label="Caparre aperte" className="rounded-lg border border-border bg-surface">
         {!aperte.length ? <p className="p-6 text-center text-text-muted">Nessuna caparra aperta.</p> : (
@@ -216,6 +223,7 @@ export function Caparre() {
                 <span className="min-w-0 flex-1"><span className="block font-semibold">{c.nome}</span>
                   <span className="block text-sm text-text-muted">{giorno(c.createdAt)} · {c.metodo}{c.nota ? ` · ${c.nota}` : ''}</span></span>
                 <span className="font-semibold tabular-nums">{euro(c.importoCents)}</span>
+                <Pulsante taglia="md" disabled={inCorso} onClick={() => apri(c)}>Modifica</Pulsante>
                 <Pulsante taglia="md" disabled={inCorso} onClick={() => void esegui(() => db.restituisciCaparra(c.id), 'Caparra restituita')}>Restituita</Pulsante>
               </li>
             ))}
@@ -227,11 +235,12 @@ export function Caparre() {
           {altre.map((c) => (
             <li key={c.id} className="flex items-center gap-3 px-4 py-2.5 text-text-muted">
               <span className="flex-1">{c.nome} · {giorno(c.createdAt)}</span><span>{c.stato === 'usata' ? 'usata nel conto' : 'restituita'}</span><span className="tabular-nums">{euro(c.importoCents)}</span>
+              {c.stato !== 'usata' && <button type="button" onClick={() => apri(c)} className="premibile -my-1 rounded-md px-2 py-1.5 font-semibold text-accent">Modifica</button>}
             </li>
           ))}
         </ul>
       )}
-      <Foglio aperto={nuova} onChiudi={() => setNuova(false)} titolo="Nuova caparra">
+      <Foglio aperto={nuova} onChiudi={() => setNuova(false)} titolo={inModifica ? 'Correggi la caparra' : 'Nuova caparra'}>
         <div className="flex flex-col gap-4">
           <Testo etichetta="Per chi" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="es. Gruppo Esposito, sabato 20:30" autoFocus />
           <CampoEuro etichetta="Importo" valore={importo} onCambia={(c) => setImporto(c ?? 0)} />
@@ -241,9 +250,16 @@ export function Caparre() {
           <Pulsante variante="primario" taglia="lg" caricamento={inCorso} onClick={() => void esegui(async () => {
             if (!nome.trim()) throw new Error('Scrivi per chi è la caparra');
             if (importo <= 0) throw new Error('Scrivi l’importo');
-            await db.salvaCaparra({ nome: nome.trim(), clienteId: null, importoCents: importo, metodo, nota: nota.trim() || undefined }, operatore ?? undefined);
+            if (inModifica) await db.modificaCaparra(inModifica.id, { nome: nome.trim(), importoCents: importo, metodo, nota: nota.trim() || undefined });
+            else await db.salvaCaparra({ nome: nome.trim(), clienteId: null, importoCents: importo, metodo, nota: nota.trim() || undefined }, operatore ?? undefined);
             setNuova(false);
-          }, 'Caparra registrata')}>Registra</Pulsante>
+          }, inModifica ? 'Caparra corretta' : 'Caparra registrata')}>{inModifica ? 'Salva le modifiche' : 'Registra'}</Pulsante>
+          {inModifica && (
+            <Pulsante variante={eliminare ? 'pericolo' : 'secondario'} taglia="md" disabled={inCorso} icona={<Trash size={18} weight="bold" aria-hidden />}
+              onClick={() => { if (!eliminare) return setEliminare(true); void esegui(async () => { await db.eliminaCaparra(inModifica.id); setNuova(false); }, 'Caparra eliminata'); }}>
+              {eliminare ? 'Sì, elimina: era un errore' : 'Elimina (inserita per errore)'}
+            </Pulsante>
+          )}
         </div>
       </Foglio>
     </div>

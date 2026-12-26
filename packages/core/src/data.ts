@@ -142,6 +142,10 @@ export interface DataLayer {
   caparre(): Promise<Caparra[]>;
   salvaCaparra(c: Omit<Caparra, 'id' | 'stato' | 'createdAt'>, operatore?: Operatore): Promise<Caparra>;
   restituisciCaparra(id: string): Promise<void>;
+  /** Corregge una caparra (errore di battitura); non se è già stata usata in un conto. */
+  modificaCaparra(id: string, c: Pick<Caparra, 'nome' | 'importoCents' | 'metodo' | 'nota'>): Promise<void>;
+  /** Elimina una caparra inserita per errore; non se è già stata usata in un conto. */
+  eliminaCaparra(id: string): Promise<void>;
   /** Movimenti del cassetto della giornata di servizio. */
   movimentiCassa(): Promise<MovimentoCassa[]>;
   registraMovimento(tipo: TipoMovimentoCassa, importoCents: number, causale: string, idempotencyKey: string, operatore?: Operatore): Promise<void>;
@@ -593,6 +597,17 @@ export class FakeDataLayer implements DataLayer {
   }
   async restituisciCaparra(id: string) {
     this._caparre = this._caparre.map((x) => (x.id === id && x.stato === 'aperta' ? { ...x, stato: 'restituita' } : x)); this.emit();
+  }
+  async modificaCaparra(id: string, c: Pick<Caparra, 'nome' | 'importoCents' | 'metodo' | 'nota'>) {
+    const x = this._caparre.find((y) => y.id === id);
+    if (!x || x.stato === 'usata') throw new ErroreDominio('Questa caparra è già stata usata in un conto: non si può cambiare');
+    if (!c.nome.trim() || !(c.importoCents > 0)) throw new ErroreDominio('Servono nome e importo');
+    this._caparre = this._caparre.map((y) => (y.id === id ? { ...y, ...c, nome: c.nome.trim() } : y)); this.emit();
+  }
+  async eliminaCaparra(id: string) {
+    const x = this._caparre.find((y) => y.id === id);
+    if (!x || x.stato === 'usata') throw new ErroreDominio('Questa caparra è già stata usata in un conto: non si può eliminare');
+    this._caparre = this._caparre.filter((y) => y.id !== id); this.emit();
   }
   async movimentiCassa() { return [...this._movimenti]; }
   async registraMovimento(tipo: TipoMovimentoCassa, importoCents: number, causale: string, key: string, op?: Operatore) {
