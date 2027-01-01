@@ -55,6 +55,8 @@ export class CassaOffline extends FakeDataLayer {
   // Fuori dal servizio di sala: senza internet non si fanno (i dati vivono nel database).
   override async salvaCaparra(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
   override async restituisciCaparra(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
+  override async collegaCaparra(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
+  override async collegaCaparraPrenotazione(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
   override async incassaSospeso(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
   override async emettiFattura(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
   override async salvaCliente(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }

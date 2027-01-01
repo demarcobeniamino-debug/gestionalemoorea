@@ -529,6 +529,7 @@ export class SupabaseDataLayer implements DataLayer {
   private mappaCaparra = (x: Riga): Caparra => ({
     id: x.id, nome: x.nome, clienteId: x.cliente_id, importoCents: x.importo_cents, metodo: x.metodo, nota: x.nota ?? undefined,
     stato: x.stato, documentoId: x.documento_id ?? undefined, createdAt: x.created_at,
+    comandaId: x.comanda_id ?? undefined, prenotazioneId: x.prenotazione_id ?? undefined,
   });
   async caparre() {
     const da = new Date(Date.now() - 60 * 864e5).toISOString();
@@ -555,6 +556,20 @@ export class SupabaseDataLayer implements DataLayer {
       .eq('id', id).neq('stato', 'usata').is('documento_id', null).select('id');
     if (error) errore(error);
     if (!data?.length) throw new ErroreDominio('Questa caparra è già stata usata in un conto: non si può cambiare');
+    this.emit();
+  }
+  async collegaCaparra(id: string, comandaId: string | null) {
+    const { data, error } = await this.sb.from('caparre').update({ comanda_id: comandaId, updated_at: new Date().toISOString() })
+      .eq('id', id).eq('stato', 'aperta').select('id');
+    if (error) errore(error);
+    if (!data?.length) throw new ErroreDominio('Questa caparra è già stata usata o restituita.');
+    this.emit();
+  }
+  async collegaCaparraPrenotazione(id: string, prenotazioneId: string | null) {
+    const { data, error } = await this.sb.from('caparre').update({ prenotazione_id: prenotazioneId, updated_at: new Date().toISOString() })
+      .eq('id', id).eq('stato', 'aperta').select('id');
+    if (error) errore(error);
+    if (!data?.length) throw new ErroreDominio('Questa caparra è già stata usata o restituita.');
     this.emit();
   }
   async eliminaCaparra(id: string) {
@@ -685,7 +700,9 @@ export class SupabaseDataLayer implements DataLayer {
 
   async preconto(comandaId: string, key: string, persone?: number) {
     const c = this.comandaAperta(comandaId);
-    const prep = preparaPreconto(this._setup, c, this.righe(comandaId), new Date().toISOString(), persone);
+    const { data: cap } = await this.sb.from('caparre').select('nome, importo_cents').eq('comanda_id', comandaId).eq('stato', 'aperta');
+    const prep = preparaPreconto(this._setup, c, this.righe(comandaId), new Date().toISOString(), persone,
+      ((cap ?? []) as Riga[]).map((k) => ({ nome: k.nome as string, importoCents: k.importo_cents as number })));
     const { error } = await this.sb.rpc('accoda_lavoro', { p_locale: this.localeId, p_stampante: prep.stampanteId, p_tipo: 'preconto', p_payload: { ticket: prep.ticket }, p_key: key });
     if (error) errore(error);
     await this.sb.from('comande').update({ stato: 'preconto' }).eq('id', comandaId);

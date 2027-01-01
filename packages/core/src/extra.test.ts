@@ -305,6 +305,34 @@ describe('Cassa completa', () => {
   });
 });
 
+describe('Caparra agganciata al conto', () => {
+  it('resta sul conto, esce sul preconto col resto da pagare; dalla prenotazione si aggancia da sola', async () => {
+    const { db, coda } = nuovo();
+    const c = await db.apriTavolo('t3', 0, OP);
+    await db.aggiungiRiga(c.id, { articoloId: art(db, 'Polpo Scottato'), quantita: 3 });
+    await db.invia(c.id, 'k', OP);
+    const cap = await db.salvaCaparra({ nome: 'Ceparano', clienteId: null, importoCents: 1000, metodo: 'bonifico' });
+    await db.collegaCaparra(cap.id, c.id);
+    expect((await db.caparre()).find((x) => x.id === cap.id)?.comandaId).toBe(c.id);
+    await db.preconto(c.id, 'p');
+    const tot = calcolaConto(db.righe(c.id), 0, 0).totaleCents;
+    const testo = anteprima(db.lavori().find((j) => j.tipo === 'preconto')!.ticket!, 48).map((x) => x.testo).join('\n');
+    expect(testo).toMatch(/Caparra Ceparano/);
+    expect(testo).toMatch(/DA PAGARE/);
+    expect(testo).toContain(((tot - 1000) / 100).toFixed(2).replace('.', ','));
+    // Staccata torna libera.
+    await db.collegaCaparra(cap.id, null);
+    expect((await db.caparre()).find((x) => x.id === cap.id)?.comandaId).toBeUndefined();
+    // Legata alla prenotazione: all'apertura del tavolo si aggancia al conto.
+    db.impostaPrenotazioni([{ id: 'p1', nome: 'Famiglia', coperti: 4, inizio: new Date().toISOString(), fine: new Date(Date.now() + 36e5).toISOString(), stato: 'confermata', fonte: 'telefono', allergeni: [], tag: [], tavoloId: 't5', tavoliExt: ['5'] }]);
+    const cap2 = await db.salvaCaparra({ nome: 'Famiglia', clienteId: null, importoCents: 2000, metodo: 'carta' });
+    await db.collegaCaparraPrenotazione(cap2.id, 'p1');
+    const c2 = await db.apriTavolo('t5', 4, OP, 'p1');
+    expect((await db.caparre()).find((x) => x.id === cap2.id)?.comandaId).toBe(c2.id);
+    await coda.elabora();
+  });
+});
+
 describe('Reso parziale e ristampa', () => {
   it('reso di una riga: documento REFUND con il riferimento, incasso ridotto; non oltre il totale', async () => {
     const { db, coda } = nuovo();

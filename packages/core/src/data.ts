@@ -146,6 +146,10 @@ export interface DataLayer {
   modificaCaparra(id: string, c: Pick<Caparra, 'nome' | 'importoCents' | 'metodo' | 'nota'>): Promise<void>;
   /** Elimina una caparra inserita per errore; non se è già stata usata in un conto. */
   eliminaCaparra(id: string): Promise<void>;
+  /** Aggancia la caparra a un conto aperto (null = la stacca): resta salvata anche tornando in sala. */
+  collegaCaparra(id: string, comandaId: string | null): Promise<void>;
+  /** Lega la caparra a una prenotazione (null = nessuna): all'apertura del tavolo si aggancia da sola. */
+  collegaCaparraPrenotazione(id: string, prenotazioneId: string | null): Promise<void>;
   /** Movimenti del cassetto della giornata di servizio. */
   movimentiCassa(): Promise<MovimentoCassa[]>;
   registraMovimento(tipo: TipoMovimentoCassa, importoCents: number, causale: string, idempotencyKey: string, operatore?: Operatore): Promise<void>;
@@ -245,7 +249,10 @@ export class FakeDataLayer implements DataLayer {
       prenotazioneId: p?.id,
     };
     if (p) this._prenotazioni.set(p.id, { ...p, stato: 'arrivata', tavoloId });
-    this._comande.set(c.id, c); this.emit(); return c;
+    this._comande.set(c.id, c);
+    // Caparre legate alla prenotazione: si agganciano da sole al conto.
+    if (p) this._caparre = this._caparre.map((k) => (k.prenotazioneId === p.id && k.stato === 'aperta' && !this.comandeAperte().some((x) => x.id === k.comandaId && x.id !== c.id) ? { ...k, comandaId: c.id } : k));
+    this.emit(); return c;
   }
 
   prenotazioni() { return [...this._prenotazioni.values()].sort((a, b) => a.inizio.localeCompare(b.inizio)); }
@@ -373,7 +380,8 @@ export class FakeDataLayer implements DataLayer {
   async preconto(comandaId: string, key: string, persone?: number) {
     this.idem(key, () => {
       const c = this.comandaAperta(comandaId);
-      const prep = preparaPreconto(this.s, c, this.righe(comandaId), this.now().toISOString(), persone);
+      const cap = this._caparre.filter((k) => k.comandaId === comandaId && k.stato === 'aperta');
+      const prep = preparaPreconto(this.s, c, this.righe(comandaId), this.now().toISOString(), persone, cap);
       c.stato = 'preconto';
       return this.nuovoLavoro({ tipo: 'preconto', stampanteId: prep.stampanteId, idempotencyKey: key, comandaId, ticket: prep.ticket });
     });
@@ -603,6 +611,17 @@ export class FakeDataLayer implements DataLayer {
     if (!x || x.stato === 'usata') throw new ErroreDominio('Questa caparra è già stata usata in un conto: non si può cambiare');
     if (!c.nome.trim() || !(c.importoCents > 0)) throw new ErroreDominio('Servono nome e importo');
     this._caparre = this._caparre.map((y) => (y.id === id ? { ...y, ...c, nome: c.nome.trim() } : y)); this.emit();
+  }
+  async collegaCaparra(id: string, comandaId: string | null) {
+    const x = this._caparre.find((y) => y.id === id);
+    if (!x || x.stato !== 'aperta') throw new ErroreDominio('Questa caparra è già stata usata o restituita.');
+    if (comandaId && !this.comandeAperte().some((c) => c.id === comandaId)) throw new ErroreDominio('Il conto non è più aperto');
+    this._caparre = this._caparre.map((y) => (y.id === id ? { ...y, comandaId: comandaId ?? undefined } : y)); this.emit();
+  }
+  async collegaCaparraPrenotazione(id: string, prenotazioneId: string | null) {
+    const x = this._caparre.find((y) => y.id === id);
+    if (!x || x.stato !== 'aperta') throw new ErroreDominio('Questa caparra è già stata usata o restituita.');
+    this._caparre = this._caparre.map((y) => (y.id === id ? { ...y, prenotazioneId: prenotazioneId ?? undefined } : y)); this.emit();
   }
   async eliminaCaparra(id: string) {
     const x = this._caparre.find((y) => y.id === id);

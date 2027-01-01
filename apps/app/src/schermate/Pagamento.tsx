@@ -26,7 +26,7 @@ type Mancia = { k: 'no' } | { k: 'pct'; v: number } | { k: 'euro'; c: number };
 const PERCENTUALI = [5, 10, 15];
 /** Mancia sull'importo pagato con carta: le percentuali arrotondate ai 10 centesimi. */
 const manciaDi = (m: Mancia, base: number) => (m.k === 'pct' ? Math.round((base * m.v) / 100 / 10) * 10 : m.k === 'euro' ? m.c : 0);
-const nomePag = (p: Pagamento) => (p.descrizione?.startsWith('caparra:') ? 'Caparra' : p.descrizione || { contanti: 'Contanti', carta: 'Carta', buono_pasto: 'Buono pasto', bonifico: 'Bonifico', prepagata: 'Prepagata', sospeso: 'Sospeso', camera: 'Camera' }[p.tipo]);
+const nomePag = (p: Pagamento, caparre?: Caparra[] | null) => (p.descrizione?.startsWith('caparra:') ? `Caparra${(() => { const k = caparre?.find((c) => `caparra:${c.id}` === p.descrizione); return k ? ` · ${k.nome} (${k.metodo})` : ''; })()}` : p.descrizione || { contanti: 'Contanti', carta: 'Carta', buono_pasto: 'Buono pasto', bonifico: 'Bonifico', prepagata: 'Prepagata', sospeso: 'Sospeso', camera: 'Camera' }[p.tipo]);
 
 export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, inStampa, bloccato, onIncassa }: {
   comanda: Comanda; cliente: Cliente | null; daIncassare: number; etichetta: string; inStampa: boolean; bloccato: boolean;
@@ -78,6 +78,27 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
 
   // Nuova quota o conto: si riparte puliti.
   useEffect(() => { setParziali([]); setDigitato(''); setInParti(false); setMancia({ k: 'no' }); }, [daIncassare]);
+
+  // Caparre: si caricano subito, perché quelle agganciate a questo conto (anche da una visita precedente,
+  // o dalla prenotazione) entrano da sole nel pagamento.
+  const caricaCaparre = () => db.caparre().then((x) => setCaparre(x.filter((c) => c.stato === 'aperta'))).catch(() => setCaparre([]));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void caricaCaparre(); }, [comanda.id]);
+  useEffect(() => {
+    const mie = (caparre ?? []).filter((c) => c.comandaId === comanda.id);
+    if (!mie.length) return;
+    setParziali((x) => {
+      let resta = Math.max(0, daIncassare - x.reduce((s, p) => s + p.importoCents, 0));
+      const nuove: Pagamento[] = [];
+      for (const c of mie) {
+        if (x.some((p) => p.descrizione === `caparra:${c.id}`) || resta <= 0) continue;
+        const importo = Math.min(c.importoCents, resta);
+        resta -= importo;
+        nuove.push({ tipo: c.metodo === 'contanti' ? 'contanti' : c.metodo, importoCents: importo, descrizione: `caparra:${c.id}` });
+      }
+      return nuove.length ? [...nuove, ...x] : x;
+    });
+  }, [caparre, daIncassare, comanda.id]);
 
   const residuo = Math.max(0, daIncassare - parziali.reduce((s, p) => s + p.importoCents, 0));
   const contanti = scelta.k === 'metodo' && scelta.m.tipo === 'contanti';
@@ -133,7 +154,7 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
     if (codice && !codiceLotteriaValido(codice)) return toast({ testo: 'Il codice lotteria ha 8 lettere o cifre', tipo: 'errore' });
     if (finale && !(await chiediPos(finale.importoCents + (finale.manciaCents ?? 0)))) return;
     const ok = await onIncassa([...parziali, ...(finale ? [finale] : [])], codice && elettronico ? codice : undefined);
-    if (ok) { setParziali([]); setDigitato(''); setLotteria(''); setInParti(false); setMancia({ k: 'no' }); }
+    if (ok) { setParziali([]); setDigitato(''); setLotteria(''); setInParti(false); setMancia({ k: 'no' }); void caricaCaparre(); }
   };
 
   const tasto = (t: string) => {
@@ -148,19 +169,33 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
     setDigitato((d) => (d + t).replace(/^0+(?=\d)/, ''));
   };
 
-  const usaCaparra = (c: Caparra) => {
+  const usaCaparra = async (c: Caparra) => {
     const importo = Math.min(c.importoCents, residuo);
     const tipo: TipoPagamento = c.metodo === 'contanti' ? 'contanti' : c.metodo;
+    // Si aggancia al conto e resta salvata: tornando in sala e riaprendo il conto la caparra è ancora lì.
+    try { await db.collegaCaparra(c.id, comanda.id); } catch (e) { toast({ testo: (e as Error).message, tipo: 'errore' }); void caricaCaparre(); return; }
+    setCaparre((x) => (x ?? []).map((k) => (k.id === c.id ? { ...k, comandaId: comanda.id } : k)));
     setParziali((x) => [...x.filter((p) => p.descrizione !== `caparra:${c.id}`), { tipo, importoCents: importo, descrizione: `caparra:${c.id}` }]);
     setAltro(false);
-    if (c.importoCents > residuo) toast({ testo: `La caparra (${euro(c.importoCents)}) supera il conto: ne uso ${euro(importo)}`, tipo: 'info' });
+    toast({ testo: `Caparra agganciata al conto: resta salvata${c.importoCents > residuo ? ` (ne uso ${euro(importo)})` : ''}`, tipo: 'ok' });
+  };
+  /** Togli un pagamento; se è una caparra si stacca anche dal conto (torna libera). */
+  const togli = (i: number) => {
+    const p = parziali[i];
+    setParziali((x) => x.filter((_, j) => j !== i));
+    const id = p?.descrizione?.startsWith('caparra:') ? p.descrizione.slice(8) : null;
+    if (id) {
+      setCaparre((x) => (x ?? []).map((k) => (k.id === id ? { ...k, comandaId: undefined } : k)));
+      db.collegaCaparra(id, null).catch((e) => toast({ testo: (e as Error).message, tipo: 'errore' }));
+    }
   };
 
   const apriAltro = () => {
     setAltro(true);
-    if (caparre === null) db.caparre().then((x) => setCaparre(x.filter((c) => c.stato === 'aperta'))).catch(() => setCaparre([]));
+    void caricaCaparre();
   };
 
+  const aperteId = useDati((d) => new Set(d.comandeAperte().map((c) => c.id)));
   const sceltaNome = scelta.k === 'sospeso' ? 'Sospeso' : scelta.k === 'camera' ? 'Camera' : scelta.m.nome;
   const principali = metodi.slice(0, 5);
 
@@ -175,9 +210,9 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
         <ul aria-label="Già pagato" className="flex flex-col gap-1 rounded-md bg-bg p-2">
           {parziali.map((p, i) => (
             <li key={i} className="flex items-center gap-2 px-1 text-sm">
-              <span className="flex-1 font-semibold">{nomePag(p)}</span>
+              <span className="flex-1 font-semibold">{nomePag(p, caparre)}</span>
               <span className="tabular-nums">{euro(p.importoCents)}{p.manciaCents ? <span className="text-text-muted"> + mancia {euro(p.manciaCents)}</span> : null}</span>
-              <button type="button" aria-label={`Togli ${nomePag(p)}`} onClick={() => setParziali((x) => x.filter((_, j) => j !== i))}
+              <button type="button" aria-label={`Togli ${nomePag(p, caparre)}`} onClick={() => togli(i)}
                 className="premibile grid h-8 w-8 place-items-center rounded-md text-text-muted"><X size={16} weight="bold" aria-hidden /></button>
             </li>
           ))}
@@ -375,8 +410,8 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
               <ul className="flex flex-col gap-1.5">
                 {caparre.map((c) => (
                   <li key={c.id}>
-                    <button type="button" onClick={() => usaCaparra(c)} className="premibile flex w-full items-center gap-3 rounded-md bg-bg px-3 py-2.5 text-left">
-                      <span className="flex-1"><span className="block font-semibold">{c.nome}</span><span className="block text-xs text-text-muted">{new Date(c.createdAt).toLocaleDateString('it-IT')} · {c.metodo}{c.nota ? ` · ${c.nota}` : ''}</span></span>
+                    <button type="button" onClick={() => void usaCaparra(c)} className="premibile flex w-full items-center gap-3 rounded-md bg-bg px-3 py-2.5 text-left">
+                      <span className="flex-1"><span className="block font-semibold">{c.nome}</span><span className="block text-xs text-text-muted">{new Date(c.createdAt).toLocaleDateString('it-IT')} · {c.metodo}{c.nota ? ` · ${c.nota}` : ''}{c.comandaId === comanda.id ? ' · già su questo conto' : c.comandaId && aperteId.has(c.comandaId) ? ' · agganciata a un altro tavolo' : ''}</span></span>
                       <span className="font-semibold tabular-nums">{euro(c.importoCents)}</span>
                     </button>
                   </li>

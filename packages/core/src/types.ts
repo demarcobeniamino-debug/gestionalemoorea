@@ -237,6 +237,10 @@ export interface Caparra {
   id: string; nome: string; clienteId: string | null; importoCents: Cents;
   metodo: 'contanti' | 'carta' | 'bonifico' | 'prepagata'; nota?: string;
   stato: 'aperta' | 'usata' | 'restituita'; documentoId?: string; createdAt: string;
+  /** Conto a cui è agganciata (resta salvata finché il conto è aperto). */
+  comandaId?: string;
+  /** Prenotazione: all'apertura del tavolo con questa prenotazione si aggancia da sola al conto. */
+  prenotazioneId?: string;
 }
 
 export type TipoMovimentoCassa = 'fondo' | 'versamento' | 'prelievo' | 'conteggio';

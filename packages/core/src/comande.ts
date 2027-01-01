@@ -65,6 +65,9 @@ export interface DatiPreconto {
   tavolo: string; coperti: number; operatore: string; quando: string;
   righe: RigaComanda[]; copertoUnitarioCents: Cents; scontoCents: Cents; scontoEtichetta?: string; totaleCents: Cents;
   quote?: Cents[];
+  /** Caparre già versate (agganciate al conto) e quanto resta da pagare. */
+  caparre?: { nome: string; importoCents: Cents }[];
+  daPagareCents?: Cents;
   /** Proforma: titolo e motivo al posto di "PRECONTO". */
   proforma?: { motivo: string; nome?: string };
 }
@@ -90,6 +93,10 @@ export function ticketPreconto(d: DatiPreconto): Ticket {
   if (d.scontoCents) r.push({ k: 'coppia', sx: d.scontoEtichetta ? `Sconto ${d.scontoEtichetta}`.slice(0, 28) : 'Sconto', dx: '-' + euro(d.scontoCents, false) });
   r.push({ k: 'separatore' });
   r.push({ k: 'coppia', sx: 'TOTALE EUR', dx: euro(d.totaleCents, false), grassetto: true, doppiaAltezza: true });
+  if (d.caparre?.length && d.daPagareCents != null) {
+    for (const k of d.caparre) r.push({ k: 'coppia', sx: `Caparra ${k.nome}`.slice(0, 28), dx: '-' + euro(k.importoCents, false) });
+    r.push({ k: 'coppia', sx: 'DA PAGARE EUR', dx: euro(d.daPagareCents, false), grassetto: true, doppiaAltezza: true });
+  }
   if (d.quote && d.quote.length > 1) r.push({ k: 'coppia', sx: `Alla romana (${d.quote.length})`, dx: euro(d.quote[0], false) });
   r.push({ k: 'separatore' });
   if (d.proforma) r.push({ k: 'testo', testo: 'NON INCASSATO', allinea: 'centro', grassetto: true });

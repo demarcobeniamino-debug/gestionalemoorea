@@ -2,7 +2,7 @@
 // da incassare, caparre dei gruppi.
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Bed, Calculator, CheckCircle, Coins, LockOpen, Trash, UserCircle, Vault } from '@phosphor-icons/react';
-import { euro, TIPI_INCASSO_SOSPESO, type Caparra, type MovimentoCassa, type Sospeso, type TipoMovimentoCassa, type TipoPagamento } from '@gr/core';
+import { euro, TIPI_INCASSO_SOSPESO, type Caparra, type MovimentoCassa, type Prenotazione, type Sospeso, type TipoMovimentoCassa, type TipoPagamento } from '@gr/core';
 import { nuovaChiave, useApp, useAzione, useDati } from '../dati/contesto';
 import { CampoEuro, Testo, Segmenti } from '../ui/campi';
 import { Foglio, Pulsante } from '../ui/primitivi';
@@ -195,13 +195,28 @@ export function Caparre() {
   const { db, operatore } = useApp();
   const { esegui, inCorso } = useAzione();
   const { dati } = useCarica(useCallback(() => db.caparre(), [db]));
+  // Prenotazioni dei prossimi due mesi, per legarci la caparra: all'apertura del tavolo si aggancia da sola al conto.
+  const { dati: prenotazioni } = useCarica(useCallback(() => {
+    const dal = new Date(Date.now() - 12 * 36e5).toISOString(), al = new Date(Date.now() + 62 * 864e5).toISOString();
+    return db.prenotazioniPeriodo(dal, al).catch(() => [] as Prenotazione[]);
+  }, [db]));
+  const aperteConti = useDati((d) => d.comandeAperte());
+  const tavoliSetup = useDati((d) => d.setup().tavoli);
+  const [pren, setPren] = useState('');
+  const quando = (iso: string) => new Date(iso).toLocaleString('it-IT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const doveE = (c: Caparra) => {
+    const conto = c.comandaId ? aperteConti.find((x) => x.id === c.comandaId) : undefined;
+    if (conto) { const t = tavoliSetup.find((x) => x.id === conto.tavoloId); return `agganciata al conto${t ? ` del tavolo ${t.numero}` : ''}`; }
+    const p = c.prenotazioneId ? (prenotazioni ?? []).find((x) => x.id === c.prenotazioneId) : undefined;
+    return p ? `prenotazione ${p.nome}, ${quando(p.inizio)}` : c.prenotazioneId ? 'legata a una prenotazione' : '';
+  };
   const [nuova, setNuova] = useState(false);
   /** Caparra che si sta correggendo (null = nuova). */
   const [inModifica, setInModifica] = useState<Caparra | null>(null);
   const [eliminare, setEliminare] = useState(false);
   const apri = (c: Caparra | null) => {
     setInModifica(c); setEliminare(false); setNuova(true);
-    setNome(c?.nome ?? ''); setImporto(c?.importoCents ?? 0); setMetodo(c?.metodo ?? 'carta'); setNota(c?.nota ?? '');
+    setNome(c?.nome ?? ''); setImporto(c?.importoCents ?? 0); setMetodo(c?.metodo ?? 'carta'); setNota(c?.nota ?? ''); setPren(c?.prenotazioneId ?? '');
   };
   const [nome, setNome] = useState('');
   const [importo, setImporto] = useState(0);
@@ -212,7 +227,7 @@ export function Caparre() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="flex-1 text-sm text-text-muted">Acconti dei gruppi e degli eventi. Al conto si usano da “Altro → Usa una caparra”: lo scontrino li riporta come CAPARRA.</p>
+        <p className="flex-1 text-sm text-text-muted">Acconti dei gruppi e degli eventi. Legala alla prenotazione e si aggancia da sola al conto quando apri il tavolo; oppure dal conto con “Altro → Usa una caparra”. Agganciata resta salvata, e lo scontrino la riporta come CAPARRA.</p>
         <Pulsante variante="primario" taglia="md" icona={<Vault size={18} weight="bold" aria-hidden />} onClick={() => apri(null)}>Nuova caparra</Pulsante>
       </div>
       <section aria-label="Caparre aperte" className="rounded-lg border border-border bg-surface">
@@ -221,7 +236,8 @@ export function Caparre() {
             {aperte.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <span className="min-w-0 flex-1"><span className="block font-semibold">{c.nome}</span>
-                  <span className="block text-sm text-text-muted">{giorno(c.createdAt)} · {c.metodo}{c.nota ? ` · ${c.nota}` : ''}</span></span>
+                  <span className="block text-sm text-text-muted">{giorno(c.createdAt)} · {c.metodo}{c.nota ? ` · ${c.nota}` : ''}</span>
+                  {doveE(c) && <span className="block text-sm font-semibold text-accent">{doveE(c)}</span>}</span>
                 <span className="font-semibold tabular-nums">{euro(c.importoCents)}</span>
                 <Pulsante taglia="md" disabled={inCorso} onClick={() => apri(c)}>Modifica</Pulsante>
                 <Pulsante taglia="md" disabled={inCorso} onClick={() => void esegui(() => db.restituisciCaparra(c.id), 'Caparra restituita')}>Restituita</Pulsante>
@@ -247,11 +263,27 @@ export function Caparre() {
           <Segmenti etichetta="Come l’ha pagata" valore={metodo} onCambia={setMetodo}
             opzioni={[{ valore: 'carta', testo: 'Carta' }, { valore: 'bonifico', testo: 'Bonifico' }, { valore: 'contanti', testo: 'Contanti' }, { valore: 'prepagata', testo: 'Link / prepagata' }]} />
           <Testo etichetta="Nota (facoltativa)" value={nota} onChange={(e) => setNota(e.target.value)} />
+          <div>
+            <label htmlFor="caparra-pren" className="mb-1.5 block text-sm font-semibold text-text-muted">Prenotazione (facoltativa)</label>
+            <select id="caparra-pren" value={pren} onChange={(e) => { setPren(e.target.value); const x = (prenotazioni ?? []).find((y) => y.id === e.target.value); if (x && !nome.trim()) setNome(x.nome.trim()); }}
+              className="h-touch w-full rounded-md border border-border-input bg-bg px-3 text-base text-text outline-none focus:border-focus">
+              <option value="">Nessuna</option>
+              {(prenotazioni ?? []).filter((x) => x.stato !== 'cancellata' || x.id === pren).map((x) => <option key={x.id} value={x.id}>{quando(x.inizio)} · {x.nome.trim()} · {x.coperti} pers.</option>)}
+            </select>
+            <p className="mt-1 text-sm text-text-muted">Quando apri il tavolo di questa prenotazione, la caparra si aggancia da sola al conto.</p>
+          </div>
           <Pulsante variante="primario" taglia="lg" caricamento={inCorso} onClick={() => void esegui(async () => {
             if (!nome.trim()) throw new Error('Scrivi per chi è la caparra');
             if (importo <= 0) throw new Error('Scrivi l’importo');
+            let id = inModifica?.id;
             if (inModifica) await db.modificaCaparra(inModifica.id, { nome: nome.trim(), importoCents: importo, metodo, nota: nota.trim() || undefined });
-            else await db.salvaCaparra({ nome: nome.trim(), clienteId: null, importoCents: importo, metodo, nota: nota.trim() || undefined }, operatore ?? undefined);
+            else id = (await db.salvaCaparra({ nome: nome.trim(), clienteId: null, importoCents: importo, metodo, nota: nota.trim() || undefined }, operatore ?? undefined)).id;
+            if (id && (pren || null) !== (inModifica?.prenotazioneId ?? null) && (inModifica?.stato ?? 'aperta') === 'aperta') {
+              await db.collegaCaparraPrenotazione(id, pren || null);
+              // Tavolo già aperto con quella prenotazione: si aggancia subito al conto.
+              const conto = pren ? aperteConti.find((x) => x.prenotazioneId === pren) : undefined;
+              if (conto) await db.collegaCaparra(id, conto.id);
+            }
             setNuova(false);
           }, inModifica ? 'Caparra corretta' : 'Caparra registrata')}>{inModifica ? 'Salva le modifiche' : 'Registra'}</Pulsante>
           {inModifica && (

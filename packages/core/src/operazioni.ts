@@ -88,7 +88,7 @@ export function preparaStorno(s: Setup, c: Comanda, r: RigaComanda, motivo: stri
   };
 }
 
-export function preparaPreconto(s: Setup, c: Comanda, righe: RigaComanda[], quando: string, persone?: number) {
+export function preparaPreconto(s: Setup, c: Comanda, righe: RigaComanda[], quando: string, persone?: number, caparre: { nome: string; importoCents: number }[] = []) {
   const st = s.stampanti.find((x) => x.perPreconto);
   if (!st) throw new ErroreDominio('Nessuna stampante preconto configurata');
   const conto = calcolaConto(righe, c.coperti, s.locale.copertoCents);
@@ -96,12 +96,16 @@ export function preparaPreconto(s: Setup, c: Comanda, righe: RigaComanda[], quan
   // Lo sconto scelto al conto (TheFork, manuale, cliente) compare anche sul preconto, e le quote sono sul totale scontato.
   const sconto = scontoComanda(s, c, righe, conto.totaleCents);
   const totale = conto.totaleCents - sconto;
+  // Caparre agganciate al conto: il cliente vede quanto resta da pagare (e le quote sono sul resto).
+  let resta = totale;
+  const cap = caparre.filter((k) => k.importoCents > 0).map((k) => { const imp = Math.min(k.importoCents, resta); resta -= imp; return { nome: k.nome, importoCents: imp }; }).filter((k) => k.importoCents > 0);
   return {
     stampanteId: st.id,
     ticket: ticketPreconto({
+      caparre: cap.length ? cap : undefined, daPagareCents: cap.length ? resta : undefined,
       intestazione: [s.locale.nome.toUpperCase(), s.locale.citta], tavolo: numero, coperti: c.coperti,
       operatore: c.operatore, quando, righe, copertoUnitarioCents: s.locale.copertoCents,
-      scontoCents: sconto, scontoEtichetta: c.sconto?.etichetta, totaleCents: totale, quote: persone && persone > 1 ? dividiAllaRomana(totale, persone) : undefined,
+      scontoCents: sconto, scontoEtichetta: c.sconto?.etichetta, totaleCents: totale, quote: persone && persone > 1 ? dividiAllaRomana(cap.length ? resta : totale, persone) : undefined,
     }),
   };
 }
