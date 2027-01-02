@@ -119,11 +119,15 @@ export function Tastierino({ onTasto }: { onTasto: (t: string) => void }) {
 /** Foglio: sale dal basso sul palmare, compare al centro su cassa. Dialog nativo: focus intrappolato, Esc chiude. */
 export function Foglio({ aperto, onChiudi, titolo, children, piede }: { aperto: boolean; onChiudi: () => void; titolo: string; children: ReactNode; piede?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Chiusura voluta dal codice (aperto → false, es. si apre un altro foglio sopra): non è l'utente che chiude,
+  // quindi non si chiama onChiudi (altrimenti chi ha aperto il foglio lo smonterebbe del tutto).
+  const chiusoDaCodice = useRef(false);
   useEffect(() => {
     const d = ref.current; if (!d) return;
     if (aperto && !d.open) d.showModal();
-    if (!aperto && d.open) d.close();
+    if (!aperto && d.open) { chiusoDaCodice.current = true; d.close(); }
   }, [aperto]);
+  const suClose = () => { if (chiusoDaCodice.current) { chiusoDaCodice.current = false; return; } onChiudi(); };
   // Telefono: il foglio si chiude anche trascinandolo giù dalla maniglia o dal titolo. Segue il dito 1:1,
   // oltre il bordo alto fa resistenza, e al rilascio decide guardando dove lo porterebbe lo slancio.
   const traccia = useRef<{ id: number; y0: number; storia: [number, number][] } | null>(null);
@@ -156,7 +160,7 @@ export function Foglio({ aperto, onChiudi, titolo, children, piede }: { aperto: 
   };
   const maniglia = { onPointerDown: giu, onPointerMove: muovi, onPointerUp: su, onPointerCancel: su, style: { touchAction: 'none' as const } };
   return (
-    <dialog ref={ref} onClose={onChiudi} aria-label={titolo}
+    <dialog ref={ref} onClose={suClose} aria-label={titolo}
       onClick={(e) => { if (e.target === ref.current) onChiudi(); }}
       className="foglio m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-lg border border-border bg-surface p-0 text-text shadow-pop sm:m-auto sm:w-[540px] sm:rounded-lg">
       <div className="flex max-h-[92dvh] flex-col">

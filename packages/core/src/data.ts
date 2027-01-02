@@ -11,6 +11,7 @@ import { comandaSulTavolo, controllaSceltaMenu, promoInVigore, TIPI_INCASSO_SOSP
 import { xmlApriCassetto, type StatoRt } from './epson';
 import { nomeCliente } from './types';
 import type { Setup } from './seed';
+import { preparaFatturaConto } from './fatturaConto';
 import { ErroreDominio, preparaAnnullaConto, preparaAnnullo, preparaProforma, preparaReso, preparaRistampa, preparaChiusura, preparaIncasso, preparaInvio, preparaMessaggio, preparaPreconto, preparaStorno, type Incasso } from './operazioni';
 import type { CalcoloFattura } from './fattura';
 import type { DatiPeriodo } from './report';
@@ -36,6 +37,8 @@ export interface NuovaFattura {
   clienteId: string; documentoId?: string; comandaId?: string; data: string;
   calcolo: CalcoloFattura; xml: string; progressivo: string; intestatario: string;
 }
+
+export interface DatiPiva { valida: boolean; errore?: string; ragioneSociale?: string; via?: string; civico?: string; cap?: string; comune?: string; provincia?: string }
 
 export type ClienteNuovo = Omit<Cliente, 'id'> & { id?: string };
 
@@ -97,6 +100,10 @@ export interface DataLayer {
   segnaPronte(rigaIds: string[]): Promise<void>;
   preconto(comandaId: string, idempotencyKey: string, persone?: number): Promise<void>;
   incassa(comandaId: string, incasso: Incasso, idempotencyKey: string, operatore?: Operatore): Promise<Documento>;
+  /** Incassa con la fattura al posto dello scontrino (il cliente la chiede al conto): niente RT, numero di fattura dal server. */
+  /** Dati dell'azienda dalla partita IVA (VIES): da far confermare al cliente. */
+  cercaPiva(piva: string): Promise<DatiPiva>;
+  incassaConFattura(comandaId: string, incasso: Incasso, cliente: Cliente, idempotencyKey: string, operatore?: Operatore): Promise<{ documento: Documento; fattura: Fattura }>;
 
   /** Piatto finito ("86"): sparisce dalla scelta su tutti i dispositivi finché non torna disponibile. */
   impostaEsaurito(articoloId: string, esaurito: boolean): Promise<void>;
@@ -401,6 +408,34 @@ export class FakeDataLayer implements DataLayer {
       this.nuovoLavoro({ tipo: 'documento_commerciale', stampanteId: prep.stampanteId, idempotencyKey: key, comandaId, documentoId: doc.id, xml: prep.xml });
       return doc;
     });
+  }
+
+  async cercaPiva(piva: string): Promise<DatiPiva> {
+    // Demo: risposta finta, per provare il flusso senza internet.
+    if (!/^\d{11}$/.test(piva)) return { valida: false, errore: 'Partita IVA non valida (controlla le 11 cifre)' };
+    return { valida: true, ragioneSociale: 'AZIENDA DEMO SRL', via: 'Via Roma', civico: '1', cap: '84010', comune: 'Maiori', provincia: 'SA' };
+  }
+  async incassaConFattura(comandaId: string, inc: Incasso, cliente: Cliente, key: string): Promise<{ documento: Documento; fattura: Fattura }> {
+    const gia = this.chiavi.get(key) as { documento: Documento; fattura: Fattura } | undefined;
+    if (gia) return gia;
+    const c = this.comandaAperta(comandaId);
+    if (this.documenti(comandaId).some((d) => d.stato === 'in_emissione' || d.stato === 'da_verificare'))
+      throw new ErroreDominio('C’è uno scontrino in stampa o da verificare: controlla la cassa prima di continuare');
+    for (const p of inc.pagamenti) if (p.descrizione?.startsWith('caparra:') && !this._caparre.some((k) => k.id === p.descrizione!.slice(8) && k.stato === 'aperta'))
+      throw new ErroreDominio('Questa caparra è già stata usata o restituita.');
+    const f = preparaFatturaConto(this.s, c, this.righe(comandaId), { ...inc, docEmessi: this.documenti(comandaId) }, cliente, this.now());
+    const documento: Documento = {
+      id: uid(), comandaId, tipo: 'fattura', stato: 'emesso', righe: f.prep.righe, scontoCents: f.prep.scontoCents,
+      totaleCents: f.prep.totaleCents, pagamenti: inc.pagamenti, quota: inc.quota, parte: inc.parte, idempotencyKey: key, createdAt: this.now().toISOString(),
+    };
+    const fattura = await this.emettiFattura({ clienteId: cliente.id, documentoId: documento.id, comandaId, data: f.data, calcolo: f.calcolo, xml: f.xml, progressivo: f.progressivo, intestatario: f.intestatario }, key + ':f');
+    this._documenti.set(documento.id, documento);
+    this.registraDaDocumento(documento);
+    this.chiudiSePagata(comandaId);
+    const r = { documento, fattura };
+    this.chiavi.set(key, r as never);
+    this.emit();
+    return r;
   }
 
   private _ponti: PonteStampa[] = [];

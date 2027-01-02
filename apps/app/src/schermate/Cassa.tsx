@@ -98,7 +98,7 @@ export function Cassa() {
   }
 
   const scontrini = (dati?.documenti ?? [])
-    .filter((d) => (d.tipo === 'documento_commerciale' && (d.stato === 'emesso' || d.stato === 'annullato')) || (d.tipo === 'reso' && d.stato === 'emesso'))
+    .filter((d) => (d.tipo === 'documento_commerciale' && (d.stato === 'emesso' || d.stato === 'annullato')) || (d.tipo === 'reso' && d.stato === 'emesso') || (d.tipo === 'fattura' && d.stato === 'emesso'))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const nomeTavolo = (comandaId: string) => {
     const c = dati?.comande.find((x) => x.id === comandaId);
@@ -265,18 +265,19 @@ export function Cassa() {
                 <ul className="divide-y divide-border">
                   {scontrini.slice(0, 200).map((d) => (
                     <li key={d.id} className={`flex items-center gap-3 py-2.5 ${d.stato === 'annullato' ? 'opacity-50' : ''}`}>
-                      {scelti && d.stato === 'emesso' ? (
+                      {scelti && d.stato === 'emesso' && d.tipo !== 'fattura' ? (
                         <input type="checkbox" aria-label={`Scegli lo scontrino ${d.rtDocNumero ?? ''} · ${nomeTavolo(d.comandaId)}`} checked={scelti.includes(d.id)}
                           onChange={(e) => setScelti(e.target.checked ? [...scelti, d.id] : scelti.filter((x) => x !== d.id))} className="h-6 w-6 flex-none accent-[var(--c-accent)]" />
                       ) : <Receipt size={20} weight="duotone" aria-hidden="true" className="flex-none text-text-muted" />}
                       <span className="flex-1">
                         <span className="block font-semibold">
-                          {d.tipo === 'reso' ? 'Reso' : d.rtDocNumero ? `N. ${d.rtZNumero ?? '–'}-${String(d.rtDocNumero).padStart(4, '0')}` : 'Scontrino'}{d.tipo === 'reso' ? (d.rtDocNumero ? ` n. ${d.rtZNumero}-${String(d.rtDocNumero).padStart(4, '0')}` : '') : ` · ${nomeTavolo(d.comandaId)}`}
+                          {d.tipo === 'fattura' ? 'Fattura al conto' : d.tipo === 'reso' ? 'Reso' : d.rtDocNumero ? `N. ${d.rtZNumero ?? '–'}-${String(d.rtDocNumero).padStart(4, '0')}` : 'Scontrino'}{d.tipo === 'reso' ? (d.rtDocNumero ? ` n. ${d.rtZNumero}-${String(d.rtDocNumero).padStart(4, '0')}` : '') : ` · ${nomeTavolo(d.comandaId)}`}
                         </span>
                         <span className="block text-sm text-text-muted">
                           {unGiorno ? ora(d.createdAt) : new Date(d.createdAt).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                           {' · '}{d.pagamenti.map((p) => PAGAMENTI[p.tipo]).join(' + ')}
                           {d.scontoCents ? ` · sconto ${euro(d.scontoCents)}` : ''}
+                          {d.tipo === 'fattura' ? ' · senza scontrino, fuori corrispettivi' : ''}
                           {d.stato === 'annullato' ? ' · annullato' : ''}
                         </span>
                       </span>

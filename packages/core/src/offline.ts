@@ -59,6 +59,8 @@ export class CassaOffline extends FakeDataLayer {
   override async collegaCaparraPrenotazione(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
   override async incassaSospeso(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
   override async emettiFattura(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
+  override async incassaConFattura(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
+  override async cercaPiva(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
   override async salvaCliente(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
   override async salvaImpostazioni(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }
   override async salvaDatiFiscali(): Promise<never> { throw new ErroreDominio(NON_OFFLINE); }

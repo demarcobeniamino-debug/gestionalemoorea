@@ -50,20 +50,27 @@ export function esportaCorrispettivi(d: DatiPeriodo, s: Setup, dal: string, al: 
     } catch { /* righe di un reparto senza aliquota: restano solo nei totali */ }
   }
   for (const doc of annullati) { const x = g(giornoDiServizio(doc.createdAt)); x.annulli++; x.annulliCents += doc.totaleCents; }
+  // Fatture fatte direttamente al conto: incasso vero, ma NON sono corrispettivi (niente scontrino).
+  const fattureConto = new Map<string, { n: number; cents: number }>();
+  for (const doc of d.documenti.filter((x) => dentro(x) && x.tipo === 'fattura' && x.stato === 'emesso')) {
+    const k = giornoDiServizio(doc.createdAt); g(k);
+    const v = fattureConto.get(k) ?? { n: 0, cents: 0 }; v.n++; v.cents += doc.totaleCents; fattureConto.set(k, v);
+  }
 
   const tuttiPos = [...new Set([...giorni.values()].flatMap((x) => Object.keys(x.pos)))].sort();
   const conMance = tuttiPos.filter((p) => [...giorni.values()].some((x) => x.mance[p]));
-  const testa = ['Data', 'Scontrini', 'Corrispettivi', 'Contanti', 'Elettronico', ...tuttiPos.map((p) => `di cui ${p}`), ...conMance.map((p) => `Mance ${p} (fuori scontrino)`), 'Buoni pasto', 'Non riscosso', ...aliquote.flatMap((a) => [`Imponibile ${a}%`, `IVA ${a}%`]), 'Resi', 'Annulli (n.)', 'Annulli (euro)'];
+  const testa = ['Data', 'Scontrini', 'Corrispettivi', 'Contanti', 'Elettronico', ...tuttiPos.map((p) => `di cui ${p}`), ...conMance.map((p) => `Mance ${p} (fuori scontrino)`), 'Buoni pasto', 'Non riscosso', ...aliquote.flatMap((a) => [`Imponibile ${a}%`, `IVA ${a}%`]), 'Resi', 'Annulli (n.)', 'Annulli (euro)', 'Fatture al conto (n.)', 'Fatture al conto (euro, fuori corrispettivi)'];
   const corpo = [...giorni.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [
     dataIt(k), x.scontrini, n(x.totale), n(x.rt.contanti ?? 0), n(x.rt.elettronico ?? 0), ...tuttiPos.map((p) => n(x.pos[p] ?? 0)), ...conMance.map((p) => n(x.mance[p] ?? 0)), n(x.rt.ticket ?? 0), n(x.rt.non_riscosso ?? 0),
-    ...aliquote.flatMap((a) => [n(x.iva[a]?.imp ?? 0), n(x.iva[a]?.iva ?? 0)]), n(x.resi), x.annulli, n(x.annulliCents),
+    ...aliquote.flatMap((a) => [n(x.iva[a]?.imp ?? 0), n(x.iva[a]?.iva ?? 0)]), n(x.resi), x.annulli, n(x.annulliCents), fattureConto.get(k)?.n ?? 0, n(fattureConto.get(k)?.cents ?? 0),
   ]);
   const tot = (f: (x: Giorno) => number) => [...giorni.values()].reduce((t, x) => t + f(x), 0);
   const totali = ['TOTALE', tot((x) => x.scontrini), n(tot((x) => x.totale)), n(tot((x) => x.rt.contanti ?? 0)), n(tot((x) => x.rt.elettronico ?? 0)), ...tuttiPos.map((p) => n(tot((x) => x.pos[p] ?? 0))), ...conMance.map((p) => n(tot((x) => x.mance[p] ?? 0))), n(tot((x) => x.rt.ticket ?? 0)), n(tot((x) => x.rt.non_riscosso ?? 0)),
-    ...aliquote.flatMap((a) => [n(tot((x) => x.iva[a]?.imp ?? 0)), n(tot((x) => x.iva[a]?.iva ?? 0))]), n(tot((x) => x.resi)), tot((x) => x.annulli), n(tot((x) => x.annulliCents))];
+    ...aliquote.flatMap((a) => [n(tot((x) => x.iva[a]?.imp ?? 0)), n(tot((x) => x.iva[a]?.iva ?? 0))]), n(tot((x) => x.resi)), tot((x) => x.annulli), n(tot((x) => x.annulliCents)),
+    [...fattureConto.values()].reduce((t, v) => t + v.n, 0), n([...fattureConto.values()].reduce((t, v) => t + v.cents, 0))];
 
   const docs = d.documenti.filter((x) => dentro(x) && (x.stato === 'emesso' || x.stato === 'annullato')).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const tipoDoc = (x: Documento) => (x.tipo === 'reso' ? 'Reso' : x.tipo === 'annullo' ? 'Annullo' : x.stato === 'annullato' ? 'Scontrino (annullato)' : 'Scontrino');
+  const tipoDoc = (x: Documento) => (x.tipo === 'fattura' ? 'Fattura al conto' : x.tipo === 'reso' ? 'Reso' : x.tipo === 'annullo' ? 'Annullo' : x.stato === 'annullato' ? 'Scontrino (annullato)' : 'Scontrino');
   const elenco = [
     ['Data', 'Ora', 'Tipo', 'Numero RT', 'Totale', 'Sconto', 'Pagamenti', 'POS'],
     ...docs.map((x) => {

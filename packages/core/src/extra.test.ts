@@ -99,7 +99,8 @@ describe('Fatture', () => {
 
     const ced = { ragioneSociale: 'Moorea S.r.l.', piva: '01234567890', regime: 'RF01', via: 'Lungomare Amendola', civico: '1', cap: '84010', comune: 'Maiori', provincia: 'SA' };
     const calcolo = calcolaFattura([{ descrizione: 'Cena & vino <rosso>', quantita: 2, prezzoUnitarioCents: 4500, repartoRt: iva10.repartoRt }], 0, s.aliquote);
-    const xml = xmlFattura({ cedente: ced, cliente: privato, data: '2026-11-27', calcolo, progressivo: 'A1B2C', riferimento: 'scontrino 41-0001' });
+    const xml = xmlFattura({ cedente: ced, cliente: privato, data: '2026-11-27', calcolo, progressivo: 'A1B2C', riferimento: 'scontrino 41-0001', documentiRif: [{ testo: '0041-0001', numero: 1, data: '2026-11-27' }] });
+    expect(xml).toMatch(/<AltriDatiGestionali>\s*<TipoDato>DOC.COMM.<\/TipoDato>\s*<RiferimentoTesto>0041-0001<\/RiferimentoTesto>\s*<RiferimentoNumero>1.00<\/RiferimentoNumero>\s*<RiferimentoData>2026-11-27<\/RiferimentoData>/);
     expect(xml).toMatch(/<CodiceDestinatario>0000000<\/CodiceDestinatario>/);
     expect(xml).toMatch(/<Numero>__NUMERO__<\/Numero>/);
     expect(xml).toMatch(/Cena &amp; vino &lt;rosso&gt;/);
@@ -302,6 +303,32 @@ describe('Cassa completa', () => {
     expect(s).toMatchObject({ tipo: 'camera', descrizione: '12 Rossi', importoCents: tot - 1000, stato: 'aperto' });
     await db.incassaSospeso(s.id, 'carta');
     expect((await db.sospesi())[0].stato).toBe('incassato');
+  });
+});
+
+describe('Fattura al conto', () => {
+  it('incassa con la fattura al posto dello scontrino: niente RT, conto chiuso, caparra usata', async () => {
+    const { db } = nuovo();
+    await db.salvaDatiFiscali({ ragioneSociale: 'Moorea S.r.l.', piva: '01234567890', regime: 'RF01', via: 'Lungomare Amendola', civico: '1', cap: '84010', comune: 'Maiori', provincia: 'SA' });
+    const cl = await db.salvaCliente({ nome: 'Mario', cognome: 'Rossi', ragioneSociale: 'Rossi Srl', piva: '09876543210', allergeni: [], scontoPct: 0, consensoMarketing: false,
+      indirizzoFiscale: { via: 'Via Roma', civico: '2', cap: '84011', comune: 'Amalfi', provincia: 'SA', nazione: 'IT' } });
+    const c = await db.apriTavolo('t3', 0, OP);
+    await db.aggiungiRiga(c.id, { articoloId: art(db, 'Polpo Scottato'), quantita: 2 });
+    await db.invia(c.id, 'k', OP);
+    const tot = calcolaConto(db.righe(c.id), 0, 0).totaleCents;
+    const cap = await db.salvaCaparra({ nome: 'Rossi', clienteId: null, importoCents: 1000, metodo: 'bonifico' });
+    const lavoriPrima = db.lavori().filter((j) => j.tipo === 'documento_commerciale').length;
+    const r = await db.incassaConFattura(c.id, { pagamenti: [{ tipo: 'bonifico', importoCents: 1000, descrizione: `caparra:${cap.id}` }, { tipo: 'carta', importoCents: tot - 1000 }] }, cl, 'fc1');
+    expect(r.documento.tipo).toBe('fattura');
+    expect(r.fattura.numero).toBe(1);
+    expect(r.fattura.totaleCents).toBe(tot);
+    expect(r.fattura.xml).toMatch(/<Numero>1<\/Numero>/);
+    expect(r.fattura.xml).toMatch(/<ModalitaPagamento>MP08<\/ModalitaPagamento>/);
+    expect(db.lavori().filter((j) => j.tipo === 'documento_commerciale').length).toBe(lavoriPrima);
+    expect(db.comanda(c.id)?.stato).toBe('chiusa');
+    expect((await db.caparre()).find((x) => x.id === cap.id)?.stato).toBe('usata');
+    // Doppio tap: stessa fattura, non una seconda.
+    expect((await db.incassaConFattura(c.id, { pagamenti: [] }, cl, 'fc1')).fattura.id).toBe(r.fattura.id);
   });
 });
 

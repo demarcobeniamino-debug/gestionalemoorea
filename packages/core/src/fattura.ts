@@ -94,6 +94,9 @@ export interface DatiXmlFattura {
   progressivo: string;
   /** Riferimento allo scontrino già emesso, va nella causale. */
   riferimento?: string;
+  /** Scontrini (documenti commerciali) già emessi per la stessa vendita: vanno in AltriDatiGestionali
+   *  (FAQ 45 AdE del 21/12/2018), così l'importo si scorpora dai corrispettivi e non si paga due volte. */
+  documentiRif?: { testo: string; numero: number; data: string }[];
   pagamento?: 'MP01' | 'MP08' | 'MP05';
 }
 
@@ -105,6 +108,14 @@ export function xmlFattura(d: DatiXmlFattura): string {
   const anagrafica = c.ragioneSociale
     ? `<Denominazione>${t(c.ragioneSociale, 80)}</Denominazione>`
     : `<Nome>${t(c.nome, 60)}</Nome><Cognome>${t(c.cognome ?? '', 60)}</Cognome>`;
+  // TipoDato ha al massimo 10 caratteri: "DOC.COMM." = numero del documento commerciale.
+  const rif = (d.documentiRif ?? []).map((r) => `
+        <AltriDatiGestionali>
+          <TipoDato>DOC.COMM.</TipoDato>
+          <RiferimentoTesto>${t(r.testo, 60)}</RiferimentoTesto>
+          <RiferimentoNumero>${r.numero.toFixed(2)}</RiferimentoNumero>
+          <RiferimentoData>${r.data}</RiferimentoData>
+        </AltriDatiGestionali>`).join('');
   const linee = d.calcolo.linee.map((l, i) => `
       <DettaglioLinee>
         <NumeroLinea>${i + 1}</NumeroLinea>
@@ -112,7 +123,7 @@ export function xmlFattura(d: DatiXmlFattura): string {
         <Quantita>${qta(l.quantita)}</Quantita>
         <PrezzoUnitario>${eur(l.prezzoUnitarioCents)}</PrezzoUnitario>
         <PrezzoTotale>${eur(l.totaleCents)}</PrezzoTotale>
-        <AliquotaIVA>${l.aliquota.toFixed(2)}</AliquotaIVA>${l.natura ? `\n        <Natura>${l.natura}</Natura>` : ''}
+        <AliquotaIVA>${l.aliquota.toFixed(2)}</AliquotaIVA>${l.natura ? `\n        <Natura>${l.natura}</Natura>` : ''}${i === 0 ? rif : ''}
       </DettaglioLinee>`).join('');
   const riep = d.calcolo.riepilogo.map((r) => `
       <DatiRiepilogo>

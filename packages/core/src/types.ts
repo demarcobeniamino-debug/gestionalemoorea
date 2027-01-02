@@ -129,7 +129,7 @@ export interface RigaDocumento {
 }
 
 export interface Documento {
-  id: string; comandaId: string; tipo: 'documento_commerciale' | 'annullo' | 'reso';
+  id: string; comandaId: string; tipo: 'documento_commerciale' | 'annullo' | 'reso' | 'fattura';
   /** Per un annullo o un reso: lo scontrino di partenza. */
   origineId?: string;
   stato: StatoDocumento; righe: RigaDocumento[]; scontoCents: Cents; totaleCents: Cents;

@@ -47,7 +47,8 @@ export const giornoDiServizio = (iso: string) => {
 };
 
 export function riepilogo(d: DatiPeriodo, s: Setup): Riepilogo {
-  const validi = d.documenti.filter((x) => x.tipo === 'documento_commerciale' && x.stato === 'emesso');
+  // Le fatture al conto sono incasso come gli scontrini (ma fuori dai corrispettivi dell'RT).
+  const validi = d.documenti.filter((x) => (x.tipo === 'documento_commerciale' || x.tipo === 'fattura') && x.stato === 'emesso');
   const annullati = d.documenti.filter((x) => x.tipo === 'documento_commerciale' && x.stato === 'annullato');
   const comanda = new Map(d.comande.map((c) => [c.id, c]));
   const resi = d.documenti.filter((x) => x.tipo === 'reso' && x.stato === 'emesso');

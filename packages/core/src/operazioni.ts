@@ -223,7 +223,7 @@ export function preparaMessaggio(s: Setup, m: {
 export function preparaAnnullaConto(s: Setup, c: Comanda, righe: RigaComanda[], documenti: Documento[], motivo: string, quando: string, avvisaReparti = true) {
   if (!motivo.trim()) throw new ErroreDominio('Serve il motivo');
   if (c.stato === 'chiusa') throw new ErroreDominio('Il conto è già chiuso');
-  if (documenti.some((d) => d.tipo === 'documento_commerciale' && ['emesso', 'in_emissione', 'da_verificare'].includes(d.stato)))
+  if (documenti.some((d) => (d.tipo === 'documento_commerciale' || d.tipo === 'fattura') && ['emesso', 'in_emissione', 'da_verificare'].includes(d.stato)))
     throw new ErroreDominio('Su questo conto c’è già uno scontrino: annullalo prima dalla Cassa, poi annulla il conto');
   const inviate = righe.filter((r) => !['da_inviare', 'in_attesa_marcia', 'stornata'].includes(r.stato));
   const perCentro = new Map<string, RigaComanda[]>();
@@ -254,7 +254,7 @@ export function preparaProforma(s: Setup, c: Comanda, righe: RigaComanda[], docu
   if (!attive.length) throw new ErroreDominio('Il conto è vuoto: usa “Elimina conto”');
   const intero = calcolaConto(righe, c.coperti, s.locale.copertoCents);
   // Tavolata in cui qualcuno ha già pagato: il proforma chiude solo il resto non pagato.
-  const pagato = documenti.filter((d) => d.tipo === 'documento_commerciale' && d.stato === 'emesso').reduce((t, d) => t + d.totaleCents + d.scontoCents, 0);
+  const pagato = documenti.filter((d) => (d.tipo === 'documento_commerciale' || d.tipo === 'fattura') && d.stato === 'emesso').reduce((t, d) => t + d.totaleCents + d.scontoCents, 0);
   const conto = { ...intero, totaleCents: Math.max(0, intero.totaleCents - pagato) };
   if (pagato && conto.totaleCents <= 0) throw new ErroreDominio('Il conto è già tutto pagato');
   const st = stampa ? s.stampanti.find((x) => x.perPreconto) : undefined;

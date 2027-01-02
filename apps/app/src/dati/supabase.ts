@@ -4,10 +4,10 @@
 import { istantiPeriodo, piuGiorni as piuGiorniIso, type Periodo } from '@gr/core';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
-  ErroreDominio, nuovaRiga, conReparto, preparaAnnullo, preparaChiusura, preparaIncasso, preparaInvio, preparaPreconto, preparaStorno,
+  ErroreDominio, nuovaRiga, conReparto, preparaAnnullo, preparaChiusura, preparaIncasso, preparaFatturaConto, preparaInvio, preparaPreconto, preparaStorno,
   type Allergene, type Comanda, type DataLayer, type Documento, type EsitoLavoro, type Incasso, type NuovaRiga,
   type Operatore, type PrintJob, type RigaComanda, type Setup, setupDaTabelle, type Prenotazione,
-  type Cliente, type ClienteNuovo, type DatiFiscali, type Fattura, type MessaggioReparto, type NuovaFattura, type NuovoMessaggio,
+  type Cliente, type ClienteNuovo, type DatiPiva, type DatiFiscali, type Fattura, type MessaggioReparto, type NuovaFattura, type NuovoMessaggio,
   type StatoFattura, type StoricoCliente, type Ticket, type PonteStampa, type StatoRt, type ChiusuraFiscale, type Istantanea, preparaAnnullaConto, preparaProforma, preparaReso, preparaRistampa, comandaSulTavolo, preparaMessaggio, rigaUguale,
   type Caparra, type Impostazioni, type MovimentoCassa, type Sospeso, type TipoMovimentoCassa, type TipoPagamento, righeMenu, xmlApriCassetto,
 } from '@gr/core';
@@ -42,6 +42,7 @@ const MESSAGGI: Record<string, string> = {
   TESTO_MANCANTE: 'Scrivi il messaggio.',
   FATTURA_GIA_EMESSA: 'Questo scontrino ha già la sua fattura.',
   CAPARRA_NON_DISPONIBILE: 'Questa caparra è già stata usata o restituita.',
+  FATTURA_SENZA_SOSPESO: 'Con la fattura al conto non si può lasciare in sospeso o addebitare in camera.',
   CONTO_CON_SCONTRINO: 'Su questo conto c’è già uno scontrino: annullalo prima dalla Cassa.',
   CONTO_CHIUSO: 'Il conto è già chiuso.',
   RIGA_STORNATA: 'Questo piatto è già stato stornato.',
@@ -143,7 +144,7 @@ export class SupabaseDataLayer implements DataLayer {
   });
 
   private mappaDocumento = (d: Riga): Documento => ({
-    id: d.id, comandaId: d.comanda_id ?? '', tipo: d.tipo === 'annullo' || d.tipo === 'reso' ? d.tipo : 'documento_commerciale', stato: d.stato,
+    id: d.id, comandaId: d.comanda_id ?? '', tipo: d.tipo === 'annullo' || d.tipo === 'reso' || d.tipo === 'fattura' ? d.tipo : 'documento_commerciale', stato: d.stato,
     origineId: d.documento_origine_id ?? undefined,
     righe: (d.righe_documento ?? []).map((x: Riga) => ({ descrizione: x.descrizione, quantita: Number(x.quantita), prezzoUnitarioCents: x.prezzo_unitario_cents, repartoRt: x.reparto_rt })),
     scontoCents: d.sconto_cents, totaleCents: d.totale_cents,
@@ -707,6 +708,29 @@ export class SupabaseDataLayer implements DataLayer {
     if (error) errore(error);
     await this.sb.from('comande').update({ stato: 'preconto' }).eq('id', comandaId);
     await this.caricaServizio();
+  }
+
+  async cercaPiva(piva: string) {
+    const { data, error } = await this.sb.functions.invoke('piva', { body: { piva } });
+    if (error) return { valida: true, errore: 'Ricerca non riuscita: controlla la connessione o inserisci i dati a mano' };
+    return data as DatiPiva;
+  }
+  async incassaConFattura(comandaId: string, inc: Incasso, cliente: Cliente, key: string, operatore?: Operatore) {
+    const c = this.comandaAperta(comandaId);
+    const f = preparaFatturaConto(this._setup, c, this.righe(comandaId), { ...inc, docEmessi: this.documenti(comandaId) }, cliente);
+    const { data, error } = await this.sb.rpc('incassa_fattura', {
+      p_comanda: comandaId, p_key: key, p_operatore: operatore?.id ?? null,
+      p_totale: f.prep.totaleCents, p_sconto: f.prep.scontoCents, p_quota_indice: inc.quota?.indice ?? null, p_quota_di: inc.quota?.di ?? null,
+      p_righe: f.prep.righe, p_pagamenti: f.prep.pagamenti, p_parte: inc.parte ?? null, p_cliente: cliente.id, p_data: f.data,
+      p_imponibile: f.calcolo.imponibileCents, p_iva: f.calcolo.ivaCents,
+      p_dati: { intestatario: f.intestatario, progressivo: f.progressivo, linee: f.calcolo.linee, riepilogo: f.calcolo.riepilogo }, p_xml: f.xml,
+    });
+    if (error) errore(error);
+    const r = data as { documento_id: string; fattura: Riga };
+    await this.caricaServizio();
+    const documento = this._documenti.find((d) => d.id === r.documento_id)
+      ?? { id: r.documento_id, comandaId, tipo: 'fattura' as const, stato: 'emesso' as const, righe: f.prep.righe, scontoCents: f.prep.scontoCents, totaleCents: f.prep.totaleCents, pagamenti: inc.pagamenti, idempotencyKey: key, createdAt: new Date().toISOString() };
+    return { documento, fattura: this.mappaFattura(r.fattura) };
   }
 
   async incassa(comandaId: string, inc: Incasso, key: string, operatore?: Operatore) {

@@ -70,21 +70,43 @@ export function Storico({ clienteId }: { clienteId: string }) {
   );
 }
 
-export function EditorCliente({ cliente, aperto, onChiudi, onSalvato, perFattura }: {
-  cliente: Cliente | null; aperto: boolean; onChiudi: () => void; onSalvato: (c: Cliente) => void; perFattura?: boolean;
+export function EditorCliente({ cliente, aperto, onChiudi, onSalvato, perFattura, pivaIniziale }: {
+  cliente: Cliente | null; aperto: boolean; onChiudi: () => void; onSalvato: (c: Cliente) => void; perFattura?: boolean; pivaIniziale?: string;
 }) {
-  const { db } = useApp();
+  const { db, toast } = useApp();
+  const [cercando, setCercando] = useState(false);
+  const [trovato, setTrovato] = useState<string | null>(null);
   const { esegui, inCorso } = useAzione();
   const [v, setV] = useState<ClienteNuovo>(vuoto);
   const [tipo, setTipo] = useState<'privato' | 'azienda'>('privato');
   useEffect(() => {
     if (!aperto) return;
-    setV(cliente ? { ...cliente } : vuoto());
-    setTipo(cliente?.piva || cliente?.ragioneSociale ? 'azienda' : 'privato');
-  }, [aperto, cliente]);
+    setV(cliente ? { ...cliente } : { ...vuoto(), ...(pivaIniziale ? { piva: pivaIniziale } : {}) });
+    setTipo(cliente?.piva || cliente?.ragioneSociale || pivaIniziale ? 'azienda' : 'privato');
+    setTrovato(null);
+    if (!cliente && pivaIniziale) void cercaPiva(pivaIniziale);
+  }, [aperto, cliente]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = <K extends keyof ClienteNuovo>(k: K, x: ClienteNuovo[K]) => setV((p) => ({ ...p, [k]: x }));
   const ind = v.indirizzoFiscale ?? { via: '', cap: '', comune: '', nazione: 'IT' };
   const setInd = (k: keyof typeof ind, x: string) => set('indirizzoFiscale', { ...ind, [k]: x });
+  // Partita IVA → ragione sociale e sede dal VIES: il cliente deve solo confermare.
+  const cercaPiva = async (piva = v.piva ?? '') => {
+    setCercando(true);
+    try {
+      const d = await db.cercaPiva(piva);
+      if (d.errore && !d.ragioneSociale) { toast({ testo: d.errore, tipo: 'errore' }); return; }
+      setV((p) => ({
+        ...p, piva,
+        ragioneSociale: d.ragioneSociale ?? p.ragioneSociale,
+        nome: p.nome || '',
+        indirizzoFiscale: { ...(p.indirizzoFiscale ?? { via: '', cap: '', comune: '', nazione: 'IT' }),
+          ...(d.via ? { via: d.via } : {}), ...(d.civico ? { civico: d.civico } : {}), ...(d.cap ? { cap: d.cap } : {}),
+          ...(d.comune ? { comune: d.comune } : {}), ...(d.provincia ? { provincia: d.provincia } : {}), nazione: 'IT' },
+      }));
+      setTrovato(d.ragioneSociale ?? 'Dati trovati');
+    } catch (e) { toast({ testo: (e as Error).message, tipo: 'errore' }); }
+    finally { setCercando(false); }
+  };
   const mancano = (v.piva || v.codiceFiscale || perFattura) ? controllaIntestatario({ ...v, id: '' } as Cliente) : [];
 
   const salva = () => void esegui(async () => {
@@ -103,9 +125,20 @@ export function EditorCliente({ cliente, aperto, onChiudi, onSalvato, perFattura
     </>}>
       <div className="flex flex-col gap-5">
         <Segmenti etichetta="Tipo di cliente" valore={tipo} onCambia={setTipo} opzioni={[{ valore: 'privato', testo: 'Persona' }, { valore: 'azienda', testo: 'Azienda / partita IVA' }]} />
+        {tipo === 'azienda' && (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-end gap-2">
+              <Testo className="min-w-0 flex-1" etichetta="Partita IVA" inputMode="numeric" value={v.piva ?? ''} autoFocus={!cliente && !pivaIniziale}
+                onChange={(e) => { set('piva', e.target.value.replace(/[^\d]/g, '').slice(0, 11)); setTrovato(null); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && (v.piva ?? '').length === 11) { e.preventDefault(); void cercaPiva(); } }} />
+              <Pulsante taglia="md" caricamento={cercando} disabled={(v.piva ?? '').length !== 11} onClick={() => void cercaPiva()}>Cerca dati</Pulsante>
+            </div>
+            {trovato && <p role="status" className="rounded-md bg-surface-2 px-3 py-2 text-sm"><span className="font-semibold">Trovata: {trovato}.</span> Ho compilato ragione sociale e sede: fatteli confermare dal cliente, poi aggiungi codice destinatario o PEC.</p>}
+          </div>
+        )}
         {tipo === 'azienda' && <Testo etichetta="Ragione sociale" value={v.ragioneSociale ?? ''} onChange={(e) => set('ragioneSociale', e.target.value)} placeholder="es. Rossi S.r.l." />}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Testo etichetta={tipo === 'azienda' ? 'Nome del referente' : 'Nome'} value={v.nome} onChange={(e) => set('nome', e.target.value)} autoFocus={!cliente} />
+          <Testo etichetta={tipo === 'azienda' ? 'Nome del referente' : 'Nome'} value={v.nome} onChange={(e) => set('nome', e.target.value)} autoFocus={!cliente && tipo === 'privato'} />
           <Testo etichetta="Cognome" value={v.cognome ?? ''} onChange={(e) => set('cognome', e.target.value)} />
           <Testo etichetta="Telefono" type="tel" inputMode="tel" value={v.telefono ?? ''} onChange={(e) => set('telefono', e.target.value)} placeholder="+39 …" />
           <Testo etichetta="Email" type="email" inputMode="email" value={v.email ?? ''} onChange={(e) => set('email', e.target.value)} />
@@ -133,7 +166,6 @@ export function EditorCliente({ cliente, aperto, onChiudi, onSalvato, perFattura
           <h3 className="mb-1 text-base font-bold">Dati per la fattura</h3>
           <p className="mb-4 text-sm text-text-muted">Servono solo se chiede la fattura. {tipo === 'azienda' ? 'Partita IVA e codice destinatario (o PEC).' : 'Codice fiscale e indirizzo.'}</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            {tipo === 'azienda' && <Testo etichetta="Partita IVA" inputMode="numeric" value={v.piva ?? ''} onChange={(e) => set('piva', e.target.value.replace(/[^\d]/g, '').slice(0, 11))} />}
             <Testo etichetta="Codice fiscale" value={v.codiceFiscale ?? ''} onChange={(e) => set('codiceFiscale', e.target.value.toUpperCase().slice(0, 16))} autoCapitalize="characters" />
             {tipo === 'azienda' && <>
               <Testo etichetta="Codice destinatario (SDI)" value={v.codiceSdi ?? ''} onChange={(e) => set('codiceSdi', e.target.value.toUpperCase().slice(0, 7))} placeholder="7 caratteri" />

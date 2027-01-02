@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Bank, CheckCircle, CreditCard, HandHeart, Money, Percent, Printer, Ticket, Trash, Warning } from '@phosphor-icons/react';
+import { Bank, CheckCircle, CreditCard, HandHeart, Money, Percent, Plus, Printer, Ticket, Trash, Warning } from '@phosphor-icons/react';
 import { EliminaConto, Proforma } from './ChiudiSenzaIncasso';
 import { PannelloPagamento } from './Pagamento';
-import { type RigaComanda, nomeConto, percentualiTheFork, scontoTheFork, totaleCibo, restiSeparato, calcolaConto, dividiAllaRomana, euro, importoRiga, nomeCliente, type Cliente, type Documento, type ScontoConto, type Pagamento, type TipoPagamento } from '@gr/core';
+import { FatturaCreata } from './Fattura';
+import { FoglioAggiungiAlConto } from './AggiungiAlConto';
+import { type RigaComanda, nomeConto, percentualiTheFork, scontoTheFork, totaleCibo, restiSeparato, calcolaConto, dividiAllaRomana, euro, importoRiga, nomeCliente, type Cliente, type Documento, type Fattura, type ScontoConto, type Pagamento, type TipoPagamento } from '@gr/core';
 import { nuovaChiave, useApp, useAzione, useDati } from '../dati/contesto';
 import { Testata } from '../ui/Testata';
 import { Foglio, Icona, Pulsante, Spinner, useConferma } from '../ui/primitivi';
@@ -29,6 +31,11 @@ export function Conto() {
   const [scontoAperto, setScontoAperto] = useState(false);
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [senzaIncasso, setSenzaIncasso] = useState<'proforma' | 'elimina' | null>(null);
+  // Fattura fatta al conto: il foglio (scarica XML, copia di cortesia) resta aperto anche se il conto si è chiuso.
+  const [aggiungi, setAggiungi] = useState(false);
+  // Durante la fattura al conto il conto si chiude subito: non si torna in sala finché non si chiude il foglio della fattura.
+  const fatturando = useRef(false);
+  const [fatturaFatta, setFatturaFatta] = useState<{ fattura: Fattura; cliente: Cliente } | null>(null);
   useEffect(() => {
     if (!comanda?.clienteId) return;
     let v = true; db.cliente(comanda.clienteId).then((c) => v && setCliente(c)).catch(() => undefined); return () => { v = false; };
@@ -72,22 +79,26 @@ export function Conto() {
   const scontoParte = Math.min(scontoParteGrezzo, Math.max(0, totaleSel - 1));
   const scontoVisto = modoEff === 'separato' ? (sconto ? Math.min(scontoTot, conto.totaleCents) : 0) : scontoCents;
   // Tavolata in cui qualcuno ha già pagato: quanto resta da pagare (per il proforma del resto).
-  const pagatoFinora = emessi.filter((d) => d.tipo === 'documento_commerciale').reduce((t, d) => t + d.totaleCents + d.scontoCents, 0);
+  const pagatoFinora = emessi.filter((d) => d.tipo === 'documento_commerciale' || d.tipo === 'fattura').reduce((t, d) => t + d.totaleCents + d.scontoCents, 0);
   const residuo = Math.max(0, conto.totaleCents - pagatoFinora);
   const daIncassare = modoEff === 'separato' ? totaleSel - scontoParte : prossima ? quote[prossima - 1] : 0;
 
   useEffect(() => {
-    if (comanda?.stato === 'chiusa' && !comanda.proforma) {
+    if (comanda?.stato === 'chiusa' && !comanda.proforma && !fatturaFatta && !fatturando.current) {
       toast({ testo: comanda.tavoloId ? 'Conto chiuso. Il tavolo è libero.' : 'Incassato.', tipo: 'ok' });
       nav('/sala', { replace: true });
     }
-  }, [comanda?.stato]);
+  }, [comanda?.stato, fatturaFatta]);
 
+  if (fatturaFatta && (!comanda || comanda.stato === 'chiusa')) return (
+    <main className="h-full bg-bg"><FatturaCreata fattura={fatturaFatta.fattura} cliente={fatturaFatta.cliente} onChiudi={() => { setFatturaFatta(null); nav('/sala', { replace: true }); }} /></main>
+  );
+  if (!fatturaFatta && fatturando.current) return <main className="grid h-full place-items-center bg-bg"><Spinner /></main>;
   if (!comanda) return <main className="p-8 text-text"><Link className="underline" to="/sala">Torna alla sala</Link></main>;
 
-  const incassa = (pagamenti: Pagamento[], lotteria?: string) => esegui(async () => {
+  const incassa = (pagamenti: Pagamento[], lotteria?: string, intestatario?: Cliente) => esegui(async () => {
     if (!prossima) return;
-    await db.incassa(comanda.id, {
+    const inc = {
       pagamenti,
       quota: modoEff === 'romana' ? { indice: prossima, di: nQuote } : undefined,
       parte: modoEff === 'separato'
@@ -95,7 +106,14 @@ export function Conto() {
         : undefined,
       scontoCents: (modoEff === 'separato' ? scontoParte : scontoCents) || undefined,
       lotteria,
-    }, nuovaChiave(), operatore ?? undefined);
+    };
+    if (intestatario) {
+      fatturando.current = true;
+      try {
+        const r = await db.incassaConFattura(comanda.id, inc, intestatario, nuovaChiave(), operatore ?? undefined);
+        setFatturaFatta({ fattura: r.fattura, cliente: intestatario });
+      } finally { fatturando.current = false; }
+    } else await db.incassa(comanda.id, inc, nuovaChiave(), operatore ?? undefined);
     setSel({}); setCopSel(null);
   });
 
@@ -153,7 +171,12 @@ export function Conto() {
           )}
 
           <div className="flex flex-1 flex-col rounded-lg bg-surface p-4 md:p-5">
-            <h2 className="mb-2 text-sm font-semibold text-text-muted">Riepilogo</h2>
+            <div className="mb-2 flex items-center gap-2">
+              <h2 className="flex-1 text-sm font-semibold text-text-muted">Riepilogo</h2>
+              {!inCorso && !daVerificare && (
+                <Pulsante taglia="md" icona={<Plus size={16} weight="bold" aria-hidden />} onClick={() => setAggiungi(true)}>Aggiungi</Pulsante>
+              )}
+            </div>
             <div className="flex flex-col gap-1.5">
               {!emessi.length && <p className="-mt-1 mb-1 text-xs text-text-muted">Tocca un piatto per cambiarne il prezzo, toglierlo dal conto o offrirlo.</p>}
               {righe.filter((r) => r.stato !== 'stornata').map((r) => (
@@ -275,6 +298,8 @@ export function Conto() {
         onApplica={(sc) => { setSconto(sc); setScontoAperto(false); }} />
       <FoglioRigaInviata riga={rigaScelta ? righe.find((x) => x.id === rigaScelta.id) ?? null : null} onChiudi={() => setRigaScelta(null)} conferma={confermaRiga.chiedi} />
       {confermaRiga.ui}
+      <FoglioAggiungiAlConto aperto={aggiungi} comandaId={comanda.id} onChiudi={() => setAggiungi(false)} />
+      {fatturaFatta && <FatturaCreata fattura={fatturaFatta.fattura} cliente={fatturaFatta.cliente} onChiudi={() => setFatturaFatta(null)} />}
     </div>
   );
 }

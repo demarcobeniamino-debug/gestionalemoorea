@@ -446,7 +446,7 @@ export function ComandaSchermata() {
   );
 }
 
-function FoglioVarianti({ articolo, onChiudi, onConferma }: {
+export function FoglioVarianti({ articolo, onChiudi, onConferma }: {
   articolo: Articolo | null; onChiudi: () => void;
   onConferma: (a: Articolo, extra: { varianti: RigaVariante[]; note?: string; posto?: number }) => void;
 }) {

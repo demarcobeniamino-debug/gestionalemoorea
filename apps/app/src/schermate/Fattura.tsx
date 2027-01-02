@@ -69,33 +69,22 @@ export function FoglioFattura({ documento, clienteIdIniziale, tavolo, onChiudi }
   const mancaCliente = cliente ? controllaIntestatario(cliente) : [];
   const numeri = docs.filter((d) => d.rtDocNumero).map((d) => `n. ${d.rtZNumero}-${String(d.rtDocNumero).padStart(4, '0')} del ${new Date(d.createdAt).toLocaleDateString('it-IT')}`);
   const riferimento = numeri.length ? `${numeri.length > 1 ? 'documenti commerciali' : 'documento commerciale'} ${numeri.join(', ')}`.slice(0, 1000) : undefined;
+  const documentiRif = docs.filter((d) => d.rtDocNumero).map((d) => ({
+    testo: `${String(d.rtZNumero ?? 0).padStart(4, '0')}-${String(d.rtDocNumero).padStart(4, '0')}`,
+    numero: d.rtDocNumero!, data: isoGiornoRoma(new Date(d.createdAt)),
+  }));
   const pagamento = docs.every((d) => d.pagamenti.every((p) => p.tipo === 'contanti')) ? 'MP01' : 'MP08';
 
   const emetti = () => void esegui(async () => {
     if (!cliente) throw new Error('Scegli il cliente');
     const dataIso = isoGiornoRoma();
     const progressivo = progressivoInvio();
-    const xml = xmlFattura({ cedente: ced as DatiFiscali, cliente, data: dataIso, calcolo, progressivo, riferimento, pagamento });
+    const xml = xmlFattura({ cedente: ced as DatiFiscali, cliente, data: dataIso, calcolo, progressivo, riferimento, documentiRif, pagamento });
     const f = await db.emettiFattura({ clienteId: cliente.id, documentoId: docs.length === 1 ? docs[0].id : undefined, comandaId: docs.length === 1 ? docs[0].comandaId || undefined : undefined, data: dataIso, calcolo, xml, progressivo, intestatario: nomeCliente(cliente) }, nuovaChiave(), operatore ?? undefined);
     setFattura(f);
   }, 'Fattura creata');
 
-  if (fattura && cliente) return (
-    <Foglio aperto onChiudi={onChiudi} titolo={`Fattura n. ${fattura.numero}/${fattura.anno}`} piede={<>
-      <span className="flex-1" /><Pulsante variante="primario" taglia="md" onClick={onChiudi}>Fatto</Pulsante>
-    </>}>
-      <div className="flex flex-col items-center gap-2 py-2 text-center">
-        <CheckCircle size={48} weight="duotone" aria-hidden className="text-success" />
-        <p className="text-lg font-bold">{nomeCliente(cliente)} · {euro(fattura.totaleCents)}</p>
-        <p className="max-w-md text-sm text-text-muted">Il file XML va trasmesso allo SDI entro 12 giorni: caricalo su “Fatture e Corrispettivi” dell'Agenzia delle Entrate o giralo al commercialista. Poi segnala come inviata in Gestione → Fatture.</p>
-      </div>
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        <Pulsante taglia="lg" icona={<DownloadSimple size={20} weight="bold" aria-hidden />} onClick={() => scaricaFile(nomeFile(fattura, ced), fattura.xml)}>Scarica XML</Pulsante>
-        <Pulsante taglia="lg" icona={<Printer size={20} weight="bold" aria-hidden />}
-          onClick={() => void esegui(() => db.stampaNonFiscale(ticketCortesia(fattura, ced, cliente), nuovaChiave()), 'Copia di cortesia in stampa')}>Copia di cortesia</Pulsante>
-      </div>
-    </Foglio>
-  );
+  if (fattura && cliente) return <FatturaCreata fattura={fattura} cliente={cliente} onChiudi={onChiudi} />;
 
   return (<>
     <Foglio aperto={!editor} onChiudi={onChiudi} titolo={`Fattura${tavolo ? ` · ${tavolo}` : ''}`} piede={<>
@@ -134,13 +123,36 @@ export function FoglioFattura({ documento, clienteIdIniziale, tavolo, onChiudi }
             <Pulsante variante="primario" taglia="md" icona={<Plus size={18} weight="bold" aria-hidden />} onClick={() => setEditor({ c: null })}>Nuovo</Pulsante>
           </div>
           {lista === null ? <div className="grid h-20 place-items-center"><Spinner /></div>
-            : lista.length === 0 ? <p className="py-4 text-center text-sm text-text-muted">{cerca ? 'Nessun cliente trovato: crealo con “Nuovo”.' : 'Nessun cliente in anagrafica.'}</p>
+            : lista.length === 0 ? <p className="py-4 text-center text-sm text-text-muted">{/^\d{11}$/.test(cerca.trim()) ? 'Nessun cliente con questa partita IVA: tocca “Nuovo” e cerco i dati dell’azienda.' : cerca ? 'Nessun cliente trovato: crealo con “Nuovo”.' : 'Nessun cliente in anagrafica.'}</p>
             : <ul className="max-h-[40vh] divide-y divide-border overflow-y-auto rounded-lg border border-border">
                 {lista.map((c) => <li key={c.id}><RigaCliente c={c} onClick={() => setCliente(c)} /></li>)}
               </ul>}
         </div>
       )}
     </Foglio>
-    <EditorCliente aperto={!!editor} cliente={editor?.c ?? null} perFattura onChiudi={() => setEditor(null)} onSalvato={(c) => { setCliente(c); setEditor(null); }} />
+    <EditorCliente aperto={!!editor} cliente={editor?.c ?? null} perFattura pivaIniziale={!editor?.c && /^\d{11}$/.test(cerca.trim()) ? cerca.trim() : undefined} onChiudi={() => setEditor(null)} onSalvato={(c) => { setCliente(c); setEditor(null); }} />
   </>);
+}
+
+/** Fattura appena creata: scarica l'XML per lo SDI e stampa la copia di cortesia. */
+export function FatturaCreata({ fattura, cliente, onChiudi }: { fattura: Fattura; cliente: Cliente; onChiudi: () => void }) {
+  const { db } = useApp();
+  const { esegui } = useAzione();
+  const ced = useDati((d) => d.setup().locale.fiscali ?? {});
+  return (
+    <Foglio aperto onChiudi={onChiudi} titolo={`Fattura n. ${fattura.numero}/${fattura.anno}`} piede={<>
+      <span className="flex-1" /><Pulsante variante="primario" taglia="md" onClick={onChiudi}>Fatto</Pulsante>
+    </>}>
+      <div className="flex flex-col items-center gap-2 py-2 text-center">
+        <CheckCircle size={48} weight="duotone" aria-hidden className="text-success" />
+        <p className="text-lg font-bold">{nomeCliente(cliente)} · {euro(fattura.totaleCents)}</p>
+        <p className="max-w-md text-sm text-text-muted">Il file XML va trasmesso allo SDI entro 12 giorni: caricalo su “Fatture e Corrispettivi” dell'Agenzia delle Entrate o giralo al commercialista. Poi segnala come inviata in Gestione → Fatture.</p>
+      </div>
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        <Pulsante taglia="lg" icona={<DownloadSimple size={20} weight="bold" aria-hidden />} onClick={() => scaricaFile(nomeFile(fattura, ced), fattura.xml)}>Scarica XML</Pulsante>
+        <Pulsante taglia="lg" icona={<Printer size={20} weight="bold" aria-hidden />}
+          onClick={() => void esegui(() => db.stampaNonFiscale(ticketCortesia(fattura, ced, cliente), nuovaChiave()), 'Copia di cortesia in stampa')}>Copia di cortesia</Pulsante>
+      </div>
+    </Foglio>
+  );
 }

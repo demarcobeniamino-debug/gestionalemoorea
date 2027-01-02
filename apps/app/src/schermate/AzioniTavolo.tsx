@@ -25,7 +25,7 @@ export function AzioniTavolo({ comanda, aperto, onChiudi, onSpostata, vistaInizi
   const spostabili = righe.filter((r) => r.stato !== 'stornata');
 
   const titolo = { menu: nome, sposta: 'Sposta su un tavolo libero', unisci: `Unisci tavoli a ${nome}`, piatti: 'Quali piatti spostare?', 'piatti-dove': 'Su quale tavolo?', annulla: `Eliminare il conto · ${nome}?`, proforma: `Proforma · ${nome}`, ristampa: `Ristampa · ${nome}` }[vista];
-  const conScontrino = db.documenti(comanda.id).some((d) => d.tipo === 'documento_commerciale' && ['emesso', 'in_emissione', 'da_verificare'].includes(d.stato));
+  const conScontrino = db.documenti(comanda.id).some((d) => (d.tipo === 'documento_commerciale' || d.tipo === 'fattura') && ['emesso', 'in_emissione', 'da_verificare'].includes(d.stato));
 
   return (
     <Foglio aperto={aperto} onChiudi={chiudi} titolo={titolo}>

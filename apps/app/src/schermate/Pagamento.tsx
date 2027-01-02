@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { Bank, Bed, CreditCard, DotsThreeCircle, HandCoins, Money, Ticket, UserCircle, Vault, X } from '@phosphor-icons/react';
 import {
-  codiceLotteriaValido, euro, metodiPagamento, nomeCliente, PAGAMENTO_RT,
+  codiceLotteriaValido, controllaIntestatario, euro, metodiPagamento, nomeCliente, PAGAMENTO_RT,
   type Caparra, type Cliente, type Comanda, type MetodoPagamento, type Pagamento, type TipoPagamento,
 } from '@gr/core';
 import { useApp, useDati } from '../dati/contesto';
 import { inTauri, pagaSulPos } from '../dati/trasporto';
-import { FoglioClienteTavolo } from './Clienti';
+import { EditorCliente, FoglioClienteTavolo, RigaCliente, useCercaClienti } from './Clienti';
+import { Segmenti } from '../ui/campi';
 import { Foglio, Icona, Pulsante, Spinner } from '../ui/primitivi';
 
 type Scelta =
@@ -30,7 +31,7 @@ const nomePag = (p: Pagamento, caparre?: Caparra[] | null) => (p.descrizione?.st
 
 export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, inStampa, bloccato, onIncassa }: {
   comanda: Comanda; cliente: Cliente | null; daIncassare: number; etichetta: string; inStampa: boolean; bloccato: boolean;
-  onIncassa: (pagamenti: Pagamento[], lotteria?: string) => Promise<boolean>;
+  onIncassa: (pagamenti: Pagamento[], lotteria?: string, fattura?: Cliente) => Promise<boolean>;
 }) {
   const { db, toast } = useApp();
   const setup = useDati((d) => d.setup());
@@ -46,6 +47,12 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
   const [altro, setAltro] = useState(false);
   const [caparre, setCaparre] = useState<Caparra[] | null>(null);
   const [clienteAperto, setClienteAperto] = useState(false);
+  // Documento: scontrino (di solito) o fattura al posto dello scontrino, se il cliente la chiede al conto.
+  const [documento, setDocumento] = useState<'scontrino' | 'fattura'>('scontrino');
+  const [intestatario, setIntestatario] = useState<Cliente | null>(null);
+  const [sceltaIntestatario, setSceltaIntestatario] = useState(false);
+  const conFattura = documento === 'fattura';
+  useEffect(() => { if (cliente && !controllaIntestatario(cliente).length) setIntestatario((x) => x ?? cliente); }, [cliente]);
   // POS: quale (UniCredit, FlatPay…), attesa del pagamento sul POS collegato, dubbio se l'esito non arriva.
   const { modalita } = useApp();
   const posLista = setup.impostazioni?.pos ?? [];
@@ -152,8 +159,15 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
     if (typeof finale === 'string') return toast({ testo: finale, tipo: 'errore' });
     const codice = lotteria.trim().toUpperCase();
     if (codice && !codiceLotteriaValido(codice)) return toast({ testo: 'Il codice lotteria ha 8 lettere o cifre', tipo: 'errore' });
+    if (conFattura) {
+      if (!intestatario) { setSceltaIntestatario(true); return toast({ testo: 'Scegli a chi intestare la fattura', tipo: 'errore' }); }
+      const manca = controllaIntestatario(intestatario);
+      if (manca.length) return toast({ testo: `Dati del cliente incompleti: ${manca.join(', ')}`, tipo: 'errore' });
+      if ([...parziali, ...(finale ? [finale] : [])].some((p) => p.tipo === 'sospeso' || p.tipo === 'camera'))
+        return toast({ testo: 'Con la fattura al conto non si può lasciare in sospeso o addebitare in camera', tipo: 'errore' });
+    }
     if (finale && !(await chiediPos(finale.importoCents + (finale.manciaCents ?? 0)))) return;
-    const ok = await onIncassa([...parziali, ...(finale ? [finale] : [])], codice && elettronico ? codice : undefined);
+    const ok = await onIncassa([...parziali, ...(finale ? [finale] : [])], codice && elettronico && !conFattura ? codice : undefined, conFattura ? intestatario! : undefined);
     if (ok) { setParziali([]); setDigitato(''); setLotteria(''); setInParti(false); setMancia({ k: 'no' }); void caricaCaparre(); }
   };
 
@@ -347,7 +361,7 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
         <p className="rounded-md bg-bg p-3 text-sm text-text-muted">Esce lo scontrino “non riscosso”: lo trovi in Cassa → Sospesi e lo incassi quando paga.</p>
       )}
 
-      {elettronico && (
+      {elettronico && !conFattura && (
         <input value={lotteria} onChange={(e) => setLotteria(e.target.value.toUpperCase().slice(0, 8))} placeholder="Codice lotteria (facoltativo)" aria-label="Codice lotteria degli scontrini"
           className="h-11 rounded-md border border-border-input bg-bg px-3 font-mono text-base uppercase tracking-widest text-text outline-none placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-text-muted focus:border-focus" />
       )}
@@ -364,11 +378,24 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
           Paga in più modi (es. parte contanti, parte carta)
         </button>
       )}
+      <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+        <Segmenti etichetta="Documento" valore={documento} onCambia={setDocumento}
+          opzioni={[{ valore: 'scontrino', testo: 'Scontrino' }, { valore: 'fattura', testo: 'Fattura' }]} />
+        {conFattura && (intestatario ? (
+          <div className="flex items-center gap-2 text-sm">
+            <span className="min-w-0 flex-1 truncate"><span className="font-semibold">{nomeCliente(intestatario)}</span>{intestatario.piva ? ` · P.IVA ${intestatario.piva}` : intestatario.codiceFiscale ? ` · CF ${intestatario.codiceFiscale}` : ''}</span>
+            <button type="button" onClick={() => setSceltaIntestatario(true)} className="premibile min-h-11 px-2 font-semibold text-accent">Cambia</button>
+          </div>
+        ) : (
+          <Pulsante taglia="md" icona={<UserCircle size={18} weight="bold" aria-hidden />} onClick={() => setSceltaIntestatario(true)}>Scegli il cliente (P.IVA o codice fiscale)</Pulsante>
+        ))}
+        {conFattura && <p className="text-xs text-text-muted">Niente scontrino: la vendita è documentata dalla fattura elettronica (fuori dai corrispettivi).</p>}
+      </div>
       {/* Sempre visibile: anche sugli schermi bassi della cassa il tasto resta in fondo, il resto scorre. */}
       <div className="sticky bottom-0 z-10 -mx-4 border-t border-border bg-surface px-4 py-3 md:-mx-5 md:px-5">
         <Pulsante variante="conferma" taglia="xl" className="w-full" icona={inStampa ? undefined : Icona.scontrino}
           disabled={bloccato || inParti} onClick={() => void incassa()}>
-          {inStampa ? <span className="flex items-center gap-2"><Spinner />Scontrino in stampa</span> : 'Incassa e stampa scontrino'}
+          {inStampa ? <span className="flex items-center gap-2"><Spinner />{conFattura ? 'Fattura in corso' : 'Scontrino in stampa'}</span> : conFattura ? 'Incassa e crea fattura' : 'Incassa e stampa scontrino'}
         </Pulsante>
       </div>
 
@@ -422,6 +449,7 @@ export function PannelloPagamento({ comanda, cliente, daIncassare, etichetta, in
         </div>
       </Foglio>
       <FoglioClienteTavolo aperto={clienteAperto} comanda={comanda} onChiudi={() => setClienteAperto(false)} />
+      {sceltaIntestatario && <SceltaIntestatario onScelto={(c) => { setIntestatario(c); setSceltaIntestatario(false); }} onChiudi={() => setSceltaIntestatario(false)} />}
     </>
   );
 }
@@ -435,3 +463,30 @@ function Voce({ icona, titolo, testo, onClick }: { icona: ReactElement; titolo: 
   );
 }
 
+/** A chi intestare la fattura al conto: cerca in anagrafica o crea il cliente (con la ricerca da partita IVA). */
+function SceltaIntestatario({ onScelto, onChiudi }: { onScelto: (c: Cliente) => void; onChiudi: () => void }) {
+  const [cerca, setCerca] = useState('');
+  const [editor, setEditor] = useState<{ c: Cliente | null } | null>(null);
+  const { lista } = useCercaClienti(cerca, true);
+  return (<>
+    <Foglio aperto={!editor} onChiudi={onChiudi} titolo="Intestatario della fattura">
+      <div className="flex flex-col gap-3">
+        <div className="flex gap-2">
+          <input value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca per nome, P.IVA, codice fiscale" aria-label="Cerca cliente" autoFocus
+            className="h-touch min-w-0 flex-1 rounded-md border border-border-input bg-bg px-3 text-base text-text outline-none placeholder:text-text-muted focus:border-focus" />
+          <Pulsante variante="primario" taglia="md" onClick={() => setEditor({ c: null })}>Nuovo</Pulsante>
+        </div>
+        {lista === null ? <div className="grid h-20 place-items-center"><Spinner /></div>
+          : lista.length === 0 ? <p className="py-4 text-center text-sm text-text-muted">{/^\d{11}$/.test(cerca.trim()) ? 'Nessun cliente con questa partita IVA: tocca “Nuovo” e cerco i dati dell’azienda.' : cerca ? 'Nessun cliente trovato: crealo con “Nuovo”.' : 'Nessun cliente in anagrafica.'}</p>
+          : <ul className="max-h-[50vh] divide-y divide-border overflow-y-auto rounded-lg border border-border">
+              {lista.map((c) => {
+                const manca = controllaIntestatario(c);
+                return <li key={c.id}><RigaCliente c={c} onClick={() => (manca.length ? setEditor({ c }) : onScelto(c))}
+                  destra={manca.length ? <span className="text-sm font-semibold text-warning">Completa</span> : undefined} /></li>;
+              })}
+            </ul>}
+      </div>
+    </Foglio>
+    <EditorCliente aperto={!!editor} cliente={editor?.c ?? null} perFattura pivaIniziale={!editor?.c && /^\d{11}$/.test(cerca.trim()) ? cerca.trim() : undefined} onChiudi={() => setEditor(null)} onSalvato={(c) => { setEditor(null); onScelto(c); }} />
+  </>);
+}

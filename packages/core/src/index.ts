@@ -12,6 +12,7 @@ export * from './gestione';
 export * from './stampanti';
 export * from './report';
 export * from './fattura';
+export * from './fatturaConto';
 export * from './servizio';
 export * from './esporta';
 export * from './offline';
