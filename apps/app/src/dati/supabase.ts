@@ -46,6 +46,9 @@ const MESSAGGI: Record<string, string> = {
   CONTO_CON_SCONTRINO: 'Su questo conto c’è già uno scontrino: annullalo prima dalla Cassa.',
   CONTO_CHIUSO: 'Il conto è già chiuso.',
   RIGA_STORNATA: 'Questo piatto è già stato stornato.',
+  RIGA_NON_INVIATA: 'Questo piatto non è ancora stato inviato: cambia la quantità nella comanda.',
+  RIGA_DI_MENU: 'I piatti dei menu non si aumentano così: aggiungi un altro menu.',
+  QUANTITA_NON_VALIDA: 'Quantità non valida.',
   PREZZO_NON_VALIDO: 'Il prezzo non può essere negativo.',
   TAVOLO_OCCUPATO: 'Uno dei tavoli è già occupato o unito a un altro conto.',
   SOLO_AL_TAVOLO: 'Solo un conto al tavolo può avere tavoli uniti.',
@@ -682,6 +685,15 @@ export class SupabaseDataLayer implements DataLayer {
     this._righe = this._righe.map((x) => (x.id === rigaId ? { ...x, prezzoUnitarioCents: prezzoCents } : x)); this.emit();
     const { error } = await this.sb.rpc('cambia_prezzo_riga', { p_riga: rigaId, p_prezzo: prezzoCents, p_operatore: operatore?.id ?? null });
     if (error) { this._righe = this._righe.map((x) => (x.id === rigaId ? { ...x, prezzoUnitarioCents: prima } : x)); this.emit(); errore(error); }
+  }
+
+  async aumentaServita(rigaId: string, quantita: number, operatore?: Operatore) {
+    const r = this._righe.find((x) => x.id === rigaId);
+    if (!r) throw new ErroreDominio('Riga inesistente');
+    const prima = r.quantita;
+    this._righe = this._righe.map((x) => (x.id === rigaId ? { ...x, quantita: x.quantita + quantita } : x)); this.emit();
+    const { error } = await this.sb.rpc('aumenta_riga', { p_riga: rigaId, p_quantita: quantita, p_operatore: operatore?.id ?? null });
+    if (error) { this._righe = this._righe.map((x) => (x.id === rigaId ? { ...x, quantita: prima } : x)); this.emit(); errore(error); }
   }
 
   async offri(rigaId: string, omaggio: boolean) {

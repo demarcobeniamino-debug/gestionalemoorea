@@ -610,7 +610,11 @@ export function FoglioRigaInviata({ riga, onChiudi, conferma }: { riga: RigaComa
   const [chiediPin, setChiediPin] = useState(false);
   const [errore, setErrore] = useState<string | null>(null);
   const [quanti, setQuanti] = useState(1);
-  useEffect(() => { setQuanti(1); }, [riga?.id]);
+  const [altri, setAltri] = useState(1);
+  useEffect(() => { setQuanti(1); setAltri(1); }, [riga?.id]);
+  const diMenu = useDati((d) => !!riga && (!!riga.parentId || d.righe(riga.comandaId).some((x) => x.parentId === riga.id)));
+  const pagato = useDati((d) => !!riga && d.documenti(riga.comandaId).some((x) => ['emesso', 'in_emissione', 'da_verificare'].includes(x.stato)));
+  const aumentabile = !!riga && !diMenu && !pagato && !['da_inviare', 'in_attesa_marcia', 'stornata'].includes(riga.stato);
   const tot = riga ? Math.round(riga.quantita) : 1;
   const intera = !riga || tot <= 1 || riga.quantita !== tot;
   const reparto = setup.centri.find((c) => c.id === riga?.centroProduzioneId)?.nome;
@@ -638,6 +642,21 @@ export function FoglioRigaInviata({ riga, onChiudi, conferma }: { riga: RigaComa
           onClick={() => void esegui(async () => { await db.ristampa(riga!.comandaId, nuovaChiave(), undefined, [riga!.id]); chiudi(); }, `Rinviato a ${reparto2!.nome}: ${riga!.descrizione}`)}>
           Rinvia questo piatto a {reparto2!.nome}
         </Pulsante>
+      )}
+      {aumentabile && (
+        <section className="mb-6 rounded-lg border border-border p-4">
+          <h3 className="mb-1 text-base font-bold">Ne hanno preso {altri === 1 ? 'un altro' : 'altri'}?</h3>
+          <p className="mb-3 text-sm text-text-muted">Se l'hai già portato, aggiungilo al conto senza inviarlo{reparto ? ` (${reparto.toLowerCase()} non riceve niente)` : ''}. Sul conto diventano {Math.round((riga!.quantita + altri) * 100) / 100}.</p>
+          <div className="flex items-center gap-3">
+            <button type="button" aria-label="Uno in meno" disabled={altri <= 1} onClick={() => setAltri((q) => q - 1)} className="premibile grid h-11 w-11 place-items-center rounded-md bg-surface-2 text-xl font-bold disabled:opacity-40">−</button>
+            <output aria-live="polite" className="w-10 text-center text-xl font-bold tabular-nums">{altri}</output>
+            <button type="button" aria-label="Uno in più" disabled={altri >= 20} onClick={() => setAltri((q) => q + 1)} className="premibile grid h-11 w-11 place-items-center rounded-md bg-surface-2 text-xl font-bold disabled:opacity-40">+</button>
+            <Pulsante variante="conferma" className="flex-1" icona={<Plus size={20} weight="bold" aria-hidden />}
+              onClick={() => void esegui(async () => { await db.aumentaServita(riga!.id, altri, operatore ?? undefined); chiudi(); }, `${altri} × ${riga!.descrizione} aggiunto al conto (già servito)`)}>
+              Aggiungi {altri} · già servito
+            </Pulsante>
+          </div>
+        </section>
       )}
       {riga && !riga.omaggio && <div className="mb-6"><SezionePrezzo riga={riga} /></div>}
       <section className="mb-6">

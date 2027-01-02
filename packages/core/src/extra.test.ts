@@ -306,6 +306,21 @@ describe('Cassa completa', () => {
   });
 });
 
+describe('Già servito', () => {
+  it('aumenta una riga inviata senza mandare niente ai reparti', async () => {
+    const { db } = nuovo();
+    const c = await db.apriTavolo('t4', 2, OP);
+    await db.aggiungiRiga(c.id, { articoloId: art(db, 'Polpo Scottato'), quantita: 1 });
+    await db.invia(c.id, 'k1', OP);
+    const lavori = db.lavori().length;
+    const r = db.righe(c.id)[0];
+    await db.aumentaServita(r.id, 2);
+    expect(db.righe(c.id)[0].quantita).toBe(3);
+    expect(db.lavori().length).toBe(lavori);
+    await expect(db.aumentaServita(r.id, 0)).rejects.toThrow(/Quantità/);
+  });
+});
+
 describe('Fattura al conto', () => {
   it('incassa con la fattura al posto dello scontrino: niente RT, conto chiuso, caparra usata', async () => {
     const { db } = nuovo();

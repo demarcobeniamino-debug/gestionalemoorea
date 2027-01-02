@@ -97,6 +97,8 @@ export interface DataLayer {
   offri(rigaId: string, omaggio: boolean, operatore?: Operatore): Promise<void>;
   /** Prezzo diverso solo per questo conto (il listino non cambia). */
   cambiaPrezzo(rigaId: string, prezzoCents: number, operatore?: Operatore): Promise<void>;
+  /** Riga già inviata: ne aggiunge altri (es. seconda bottiglia già portata) senza mandare niente ai reparti. */
+  aumentaServita(rigaId: string, quantita: number, operatore?: Operatore): Promise<void>;
   segnaPronte(rigaIds: string[]): Promise<void>;
   preconto(comandaId: string, idempotencyKey: string, persone?: number): Promise<void>;
   incassa(comandaId: string, incasso: Incasso, idempotencyKey: string, operatore?: Operatore): Promise<Documento>;
@@ -349,6 +351,17 @@ export class FakeDataLayer implements DataLayer {
     if (r.stato === 'stornata') throw new ErroreDominio('Questo piatto è già stato stornato');
     if (this.documenti(r.comandaId).some((d) => ['emesso', 'in_emissione', 'da_verificare'].includes(d.stato))) throw new ErroreDominio('Il conto è già stato pagato in parte');
     r.prezzoUnitarioCents = prezzoCents; const c = this._comande.get(r.comandaId); if (c) c.version++;
+    this.emit();
+  }
+
+  async aumentaServita(rigaId: string, quantita: number) {
+    const r = this._righe.get(rigaId);
+    if (!r) throw new ErroreDominio('Riga inesistente');
+    if (!(quantita > 0) || quantita > 99) throw new ErroreDominio('Quantità non valida');
+    if (['stornata', 'da_inviare', 'in_attesa_marcia'].includes(r.stato)) throw new ErroreDominio('Questo piatto non è ancora stato inviato: cambia la quantità nella comanda');
+    if (r.parentId || [...this._righe.values()].some((x) => x.parentId === r.id)) throw new ErroreDominio('I piatti dei menu non si aumentano così: aggiungi un altro menu');
+    if (this.documenti(r.comandaId).some((d) => ['emesso', 'in_emissione', 'da_verificare'].includes(d.stato))) throw new ErroreDominio('Il conto è già stato pagato in parte');
+    r.quantita += quantita; const c = this._comande.get(r.comandaId); if (c) c.version++;
     this.emit();
   }
 

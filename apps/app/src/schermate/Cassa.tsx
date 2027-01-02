@@ -2,11 +2,11 @@
 // Solo per i responsabili.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowCounterClockwise, FileText, Receipt, Vault } from '@phosphor-icons/react';
-import { FoglioFattura } from './Fattura';
+import { ArrowCounterClockwise, DownloadSimple, FileText, Receipt, Vault } from '@phosphor-icons/react';
+import { FoglioFattura, nomeFile, scaricaFile } from './Fattura';
 import { Caparre, Cassetto, Sospesi } from './CassaExtra';
 import { InvioScontrini, SituazioneChiusure, SituazioneFatture, useInviiDaGuardare } from './CassaRegistro';
-import { etichettaGiorno, etichettaPeriodo, euro, giornoServizioOggi, periodoDa, periodoPrecedente, riepilogo, totaliChiusura, type ChiavePeriodo, type DatiPeriodo, type Documento, type Periodo, type TipoPagamento } from '@gr/core';
+import { etichettaGiorno, etichettaPeriodo, euro, giornoServizioOggi, periodoDa, periodoPrecedente, riepilogo, totaliChiusura, type ChiavePeriodo, type DatiPeriodo, type Documento, type Fattura, type Periodo, type RigaTicket, type TipoPagamento } from '@gr/core';
 import { nuovaChiave, useApp, useAzione, useDati } from '../dati/contesto';
 import { Testata } from '../ui/Testata';
 import { Foglio, Pulsante, Spinner } from '../ui/primitivi';
@@ -62,6 +62,10 @@ export function Cassa() {
   const daChiudere: Periodo | null = giornata && giornata.gestione < giornata.oggi ? { dal: giornata.gestione, al: giornata.oggi } : null;
   const [chiusura, setChiusura] = useState(false);
   const [fattura, setFattura] = useState<Documento | Documento[] | null>(null);
+  // Fatture già fatte, per riscaricare l'XML dalla lista degli scontrini.
+  const [fatture, setFatture] = useState<Fattura[]>([]);
+  const fatturaDi = (d: Documento) => fatture.find((f) => f.documentoId === d.id && f.stato !== 'annullata');
+  const fiscali = setup.locale.fiscali;
   /** Fattura riepilogativa: scontrini scelti. */
   const [scelti, setScelti] = useState<string[] | null>(null);
   const [parametri, setParametri] = useSearchParams();
@@ -75,6 +79,7 @@ export function Cassa() {
       // Oggi: la giornata in corso (come prima). Altri periodi: anche il periodo prima, per il confronto.
       const [d, p] = await Promise.all([oggi ? db.datiPeriodo(daChiudere ?? 1) : db.datiPeriodo(periodo), oggi ? Promise.resolve(null) : db.datiPeriodo(prima)]);
       setDati(d); setDatiPrima(p);
+      db.fatture(400).then(setFatture).catch(() => undefined);
     }
     catch (e) { setErrore((e as Error).message); }
   }, [db, oggi, periodo, prima, daChiudere?.dal, daChiudere?.al]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -282,7 +287,11 @@ export function Cassa() {
                         </span>
                       </span>
                       <span className={`font-semibold tabular-nums ${d.stato === 'annullato' ? 'line-through' : ''} ${d.tipo === 'reso' ? 'text-danger' : ''}`}>{d.tipo === 'reso' ? '−' : ''}{euro(d.totaleCents)}</span>
-                      {d.stato === 'emesso' && d.tipo === 'documento_commerciale' && !scelti && (
+                      {d.stato === 'emesso' && !scelti && fatturaDi(d) && (
+                        <Pulsante taglia="md" icona={<DownloadSimple size={16} weight="bold" aria-hidden="true" />}
+                          onClick={() => { const f = fatturaDi(d)!; scaricaFile(nomeFile(f, fiscali), f.xml); }}>XML fatt. {fatturaDi(d)!.numero}</Pulsante>
+                      )}
+                      {d.stato === 'emesso' && d.tipo === 'documento_commerciale' && !scelti && !fatturaDi(d) && (
                         <Pulsante taglia="md" icona={<FileText size={16} weight="bold" aria-hidden="true" />} onClick={() => setFattura(d)}>Fattura</Pulsante>
                       )}
                       {d.stato === 'emesso' && d.tipo === 'documento_commerciale' && responsabile && (
@@ -302,7 +311,7 @@ export function Cassa() {
       </main>
       {fattura && <FoglioFattura documento={fattura} tavolo={Array.isArray(fattura) ? `${fattura.length} scontrini` : nomeTavolo(fattura.comandaId)}
         clienteIdIniziale={Array.isArray(fattura) ? undefined : dati?.comande.find((c) => c.id === fattura.comandaId)?.clienteId}
-        onChiudi={() => { setFattura(null); setScelti(null); }} />}
+        onChiudi={() => { setFattura(null); setScelti(null); db.fatture(400).then(setFatture).catch(() => undefined); }} />}
       {reso && <FoglioReso documento={reso} tavolo={nomeTavolo(reso.comandaId)} onChiudi={() => { setReso(null); void carica(); }} />}
       {annulla && <FoglioAnnullo documento={annulla} tavolo={nomeTavolo(annulla.comandaId)} onChiudi={() => { setAnnulla(null); void carica(); }} />}
       {chiusura && r && <FoglioChiusura totali={totaliChiusura(r)} incasso={giornata ? giornata.incassoAperto : r.incassoCents} aperti={r.aperti.tavoli} giornata={giornata} onChiudi={() => { setChiusura(false); void carica(); }} />}
@@ -375,9 +384,27 @@ function FoglioChiusura({ totali, incasso, aperti, giornata, onChiudi }: { total
   const [chiave] = useState(nuovaChiave);
   const vuota = giornata != null && giornata.scontriniAperti === 0;
   const [confermaVuota, setConfermaVuota] = useState(false);
+  // Le fatture non passano dal registratore: lo Z non le riporta. Si stampa a parte un riepilogo non fiscale.
+  const [fattureGiorno, setFattureGiorno] = useState<Fattura[]>([]);
+  const [stampaFatture, setStampaFatture] = useState(true);
+  const giorno = giornata?.gestione ?? giornoServizioOggi();
+  useEffect(() => { db.fatture(10).then((f) => setFattureGiorno(f.filter((x) => x.data === giorno && x.stato !== 'annullata'))).catch(() => undefined); }, [db, giorno]);
+  const totFatture = fattureGiorno.reduce((t, f) => t + f.totaleCents, 0);
   const vai = async () => {
     if (vuota && !confermaVuota) { setConfermaVuota(true); return; }
     const ok = await esegui(() => db.chiusuraFiscale(totali, chiave, operatore ?? undefined), 'Chiusura inviata alla cassa');
+    if (ok && fattureGiorno.length && stampaFatture) {
+      const righe: RigaTicket[] = [
+        { k: 'testo', testo: 'RIEPILOGO FATTURE', allinea: 'centro', grassetto: true, doppiaAltezza: true },
+        { k: 'testo', testo: `del ${new Date(giorno + 'T12:00:00').toLocaleDateString('it-IT')}`, allinea: 'centro' },
+        { k: 'separatore' },
+        ...[...fattureGiorno].sort((a, b) => a.numero - b.numero).map((f) => ({ k: 'coppia' as const, sx: `N. ${f.numero}/${f.anno} ${f.intestatario ?? ''}`.slice(0, 30), dx: euro(f.totaleCents, false) })),
+        { k: 'separatore' },
+        { k: 'coppia', sx: `TOTALE (${fattureGiorno.length})`, dx: euro(totFatture, false), grassetto: true },
+        { k: 'testo', testo: 'Documento non fiscale. Lo Z riporta solo gli scontrini: le fatture fatte al conto non ci sono; quelle fatte da uno scontrino ci sono gia come scontrino.', allinea: 'centro' },
+      ];
+      await esegui(() => db.stampaNonFiscale({ titolo: 'Riepilogo fatture', righe, taglio: true }, nuovaChiave()));
+    }
     if (ok) onChiudi();
   };
   return (
@@ -393,6 +420,15 @@ function FoglioChiusura({ totali, incasso, aperti, giornata, onChiudi }: { total
         </p>
       ) : (
         <p className="text-base">{giornata?.scontriniAperti ?? ''} {giornata ? (giornata.scontriniAperti === 1 ? 'scontrino da chiudere' : 'scontrini da chiudere') : 'Incasso della giornata'}: <strong className="tabular-nums">{euro(incasso)}</strong>.</p>
+      )}
+      {fattureGiorno.length > 0 && (
+        <div className="mt-3 rounded-md bg-bg px-3 py-2.5 text-sm">
+          <p><strong>{fattureGiorno.length} {fattureGiorno.length === 1 ? 'fattura' : 'fatture'} di oggi · {euro(totFatture)}</strong>. Lo Z riporta solo gli scontrini: le fatture fatte al conto non ci sono, quelle fatte da uno scontrino ci sono già come scontrino.</p>
+          <label className="mt-2 flex min-h-11 items-center gap-3">
+            <input type="checkbox" checked={stampaFatture} onChange={(e) => setStampaFatture(e.target.checked)} className="h-5 w-5 accent-[var(--c-accent)]" />
+            Stampa dopo lo Z il riepilogo delle fatture (non fiscale)
+          </label>
+        </div>
       )}
       {aperti > 0 && (
         <p role="alert" className="mt-3 rounded-md border border-warning px-3 py-2 text-sm">
